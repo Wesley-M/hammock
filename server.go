@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	qrcode "github.com/skip2/go-qrcode"
 )
@@ -44,8 +45,9 @@ type Server struct {
 	rules *RuleStore
 	ctl   Controller
 	// ext is the link to the Hammock extension in the PC's Chrome; nil in tests.
-	ext    *ExtHub
-	extDir string
+	ext       *ExtHub
+	extDir    string
+	phoneSeen sync.Once
 	// secure is the https side, when a certificate is available.
 	secure *secureSite
 	// tabsFn lists the PC's open tabs and adoptFn takes one over; nil in tests.
@@ -386,6 +388,10 @@ func guard(w http.ResponseWriter, r *http.Request, into any) bool {
 }
 
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
+	if !isLocal(r) && s.paired(r) {
+		// A connected phone is using the app: the setup page ticks that step.
+		s.phoneSeen.Do(func() { _ = os.WriteFile(filepath.Join(s.cfg.DataDir, "phone"), []byte("1"), 0o600) })
+	}
 	writeJSON(w, 200, struct {
 		State
 		Paired bool   `json:"paired"`
