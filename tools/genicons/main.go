@@ -1,8 +1,8 @@
 // genicons draws the home-screen icons into web/icons by rendering an SVG
-// per service in headless Chrome. Every icon is the same idea: a field of
-// the service's colour, its initial in the display serif, and Hammock's
-// hanging line with its bead beneath. Run `make icons` after changing
-// services.json.
+// per service in headless Chrome. The icon says what the tap does: the
+// service's initial on a big screen, in the service's colour, so it can't be
+// mistaken for the service's own app icon next to it. Run `make icons` after
+// changing services.json.
 package main
 
 import (
@@ -15,24 +15,16 @@ import (
 )
 
 const page = `<!doctype html><meta charset="utf-8"><style>
-@font-face { font-family: S; src: url("file://%[1]s") format("woff2"); font-style: italic; }
+@font-face { font-family: A; src: url("file://%[1]s") format("woff2"); font-weight: 300 800; }
 html, body { margin: 0; background: transparent; }
 svg { display: block; }
-.t0 { stop-color: color-mix(in oklab, %[2]s 93%%, white); }
-.t1 { stop-color: color-mix(in oklab, %[2]s 90%%, black); }
-text { font: italic 400 %[6]dpx S; fill: %[3]s; }
+text { font: 700 188px A; fill: %[3]s; }
 </style>
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="field" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="t0"/><stop offset="1" class="t1"/></linearGradient>
-    <clipPath id="tile"><rect width="512" height="512" rx="116"/></clipPath>
-  </defs>
-  <g clip-path="url(#tile)">
-    <rect width="512" height="512" fill="url(#field)"/>
-    <text x="%[7]d" y="%[8]d" text-anchor="middle">%[5]s</text>
-    <path d="M-14,%[9]d Q256,%[10]d 526,%[9]d" fill="none" stroke="%[4]s" stroke-width="9" stroke-linecap="round"/>
-    <circle cx="256" cy="%[11]d" r="%[12]d" fill="%[13]s" stroke="%[2]s" stroke-width="10" paint-order="stroke"/>
-  </g>
+  <rect width="512" height="512" rx="116" fill="#14120f"/>
+  <rect x="60" y="100" width="392" height="256" rx="44" fill="%[2]s"/>
+  <rect x="186" y="392" width="140" height="24" rx="12" fill="%[2]s"/>
+  %[4]s
 </svg>`
 
 func chrome() string {
@@ -53,8 +45,6 @@ func chrome() string {
 	return ""
 }
 
-type icon struct{ id, glyph, bg, ink, line, bead string }
-
 func main() {
 	b, err := os.ReadFile("services.json")
 	if err != nil {
@@ -63,39 +53,34 @@ func main() {
 	var rules struct {
 		Services []struct {
 			ID, Glyph string
-			Icon      struct{ Bg, Ink, Line string }
+			Icon      struct{ Screen, Ink string }
 		}
 	}
 	if err := json.Unmarshal(b, &rules); err != nil {
 		log.Fatal(err)
 	}
-	font, _ := filepath.Abs("web/fonts/instrument-serif-italic.woff2")
+	font, _ := filepath.Abs("web/fonts/lexend.woff2")
 	tmp, _ := os.MkdirTemp("", "hammock-icons")
 	defer os.RemoveAll(tmp)
 	exe := chrome()
 
-	// Hammock's own mark is the line alone, with the bead in ember.
-	icons := []icon{{"hammock", "", "#100f0d", "#ece6da", "#ece6da", "#e39a52"}}
+	// Hammock's own icon: the same screen with a play mark.
+	play := `<path d="M222 172v112a10 10 0 0 0 15 9l92-56a10 10 0 0 0 0-18l-92-56a10 10 0 0 0-15 9z" fill="#14120f"/>`
+	pages := map[string]string{"hammock": fmt.Sprintf(page, font, "#f1e9dc", "#14120f", play)}
 	for _, s := range rules.Services {
-		icons = append(icons, icon{s.ID, s.Glyph, s.Icon.Bg, s.Icon.Ink, s.Icon.Line, s.Icon.Line})
+		letter := fmt.Sprintf(`<text x="256" y="298" text-anchor="middle">%s</text>`, s.Glyph)
+		pages[s.ID] = fmt.Sprintf(page, font, s.Icon.Screen, s.Icon.Ink, letter)
 	}
-	for _, ic := range icons {
-		// line: ends at y, control point at ctl, so its lowest point is midway
-		ends, ctl, bead := 344, 484, 23
-		if ic.glyph == "" {
-			ends, ctl, bead = 176, 420, 34
-		}
-		low := ends + (ctl-ends)/2
-		html := fmt.Sprintf(page, font, ic.bg, ic.ink, ic.line, ic.glyph, 330, 250, 322, ends, ctl, low, bead, ic.bead)
-		src := filepath.Join(tmp, ic.id+".html")
+	for id, html := range pages {
+		src := filepath.Join(tmp, id+".html")
 		_ = os.WriteFile(src, []byte(html), 0o644)
-		out, _ := filepath.Abs(filepath.Join("web", "icons", ic.id+".png"))
+		out, _ := filepath.Abs(filepath.Join("web", "icons", id+".png"))
 		cmd := exec.Command(exe, "--headless", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1",
 			"--window-size=512,512", "--default-background-color=00000000", "--virtual-time-budget=3000",
 			"--allow-file-access-from-files", "--screenshot="+out, "file://"+src)
 		if o, err := cmd.CombinedOutput(); err != nil {
-			log.Fatalf("%s: %v\n%s", ic.id, err, o)
+			log.Fatalf("%s: %v\n%s", id, err, o)
 		}
 	}
-	log.Printf("wrote %d icons", len(icons))
+	log.Printf("wrote %d icons", len(pages))
 }

@@ -9,7 +9,7 @@ Works with Netflix, HBO Max, Disney+, Crunchyroll and YouTube. It costs nothing,
 - **One small program on the Windows PC** (`hammock.exe`) starts at login and waits, with no window.
 - **Each service is a home-screen icon on the phone.** The icon is a page served by the PC. Opening it tells the PC to start that service.
 - **The PC wakes the monitor and opens Chrome fullscreen**, in its own window with its own profile. It finds the first item in "Continue Watching" and plays it. The services save your position themselves, so it resumes where the phone stopped.
-- **The page on the phone turns into a remote**: play/pause, ±10s, ±30s, scrub, volume, skip intro, next episode, arrow keys, sleep timer, "Back to phone" and Stop.
+- **The page on the phone turns into a remote** built to be used without looking: one large pad where a tap on the left or right skips 10 seconds and a tap in the middle plays or pauses. Slide sideways on it to scrub, up or down for volume. Below it are a progress bar, volume keys, Skip intro and Next episode. Sleep timer, arrow keys, "Back to phone" and Stop are under More.
 - **YouTube is different.** The PC opens YouTube's TV interface and you cast to it from the YouTube app, so it continues at the exact second and needs no watch history.
 
 ## Install on the PC
@@ -48,7 +48,7 @@ Most services ask "Who's watching?" first. Type your profile's name once on the 
 2. The monitor wakes, the show resumes, and the page you landed on is the remote.
 3. "Back to phone" saves your spot, closes the PC window, turns the screen off and opens the app on the phone. "Stop" does the same without opening the app.
 
-If the resume point is a few seconds off, use −10 / +10. The remote shows the time it resumed at.
+If the resume point is a few seconds off, tap the left or right of the pad. The remote shows the time it resumed at.
 
 ## When a service stops working
 
@@ -79,13 +79,13 @@ To work on the remote's design without a PC or a show playing, open `/r/netflix?
 | `services.json`, `rules.go` | Per-service rules and their loading |
 | `server.go`, `web/` | HTTP API, remote and setup pages |
 | `import.go` | Copying sign-ins from the everyday Chrome profile |
-| `web/hammock.css`, `web/line.js` | The design system and the hanging line |
+| `web/hammock.css`, `web/remote.html` | The design system and the remote with its touch pad |
 | `platform_windows.go` | Monitor wake/off, volume, autostart, firewall, doctor |
 | `chrome_test.go` | Fake streaming site and end-to-end tests |
 
 ## What has and hasn't been tested
 
-- **Tested in a real Chrome**: copying a sign-in from one Chrome profile into Hammock's, picking a profile, finding a lazily loaded "Continue Watching" rail, resuming, pause, seek, skip intro, a details-page Resume button, a player inside a cross-site iframe, and error reporting. YouTube's TV interface loads in the agent's Chrome.
+- **Tested in a real Chrome**: copying a sign-in from one Chrome profile into Hammock's, picking a profile, finding a lazily loaded "Continue Watching" rail, resuming, pause, seek, skip intro, a details-page Resume button, a player inside a cross-site iframe, error reporting, and the remote's taps and slides. YouTube's TV interface loads in the agent's Chrome.
 - **Not yet tested on Windows**: the installer, autostart, firewall rule, monitor wake/off, volume keys and doctor. They were written on a Mac and only compiled for Windows.
 - **Not yet tested with real accounts**: the rules for Netflix, HBO Max, Disney+ and Crunchyroll. They use the sites' visible text ("Continue Watching" / "Continuar assistindo"), so expect to adjust `services.json` on first use.
 
@@ -94,4 +94,4 @@ To work on the remote's design without a PC or a show playing, open `/r/netflix?
 - Anyone on your Wi-Fi can open the remote. It can only open the listed services and control playback.
 - Netflix limits resolution in Chrome. Set `"chromePath"` in `%LocalAppData%\Hammock\config.json` to Edge's `msedge.exe` for higher resolution.
 - Copying sign-ins replaces Hammock's Chrome profile, so do it before pairing YouTube. A service may treat the copy as a second device and sign one of the two out; if that happens, sign in to it in Hammock's window instead.
-- The typefaces are Instrument Serif, Geist and Geist Mono (SIL Open Font License, see `web/fonts/README.txt`).
+- The typeface is Lexend (SIL Open Font License, see `web/fonts/README.txt`).

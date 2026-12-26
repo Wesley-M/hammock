@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "services": [
     {
       "id": "netflix",
@@ -7,9 +7,8 @@
       "color": "#E50914",
       "glyph": "N",
       "icon": {
-        "bg": "#100f0d",
-        "ink": "#e50914",
-        "line": "#ece6da"
+        "screen": "#e50914",
+        "ink": "#ffffff"
       },
       "home": "https://www.netflix.com/browse",
       "domains": [
@@ -37,9 +36,8 @@
       "color": "#5B2E91",
       "glyph": "H",
       "icon": {
-        "bg": "#4a2a82",
-        "ink": "#ece6da",
-        "line": "#ece6da"
+        "screen": "#6b3fb8",
+        "ink": "#ffffff"
       },
       "home": "https://play.hbomax.com/",
       "domains": [
@@ -66,9 +64,8 @@
       "color": "#0E47A1",
       "glyph": "D",
       "icon": {
-        "bg": "#0f3d8c",
-        "ink": "#ece6da",
-        "line": "#ece6da"
+        "screen": "#1d5fd0",
+        "ink": "#ffffff"
       },
       "home": "https://www.disneyplus.com/home",
       "domains": [
@@ -95,9 +92,8 @@
       "color": "#F47521",
       "glyph": "C",
       "icon": {
-        "bg": "#f47521",
-        "ink": "#14110d",
-        "line": "#14110d"
+        "screen": "#f47521",
+        "ink": "#1a120a"
       },
       "home": "https://www.crunchyroll.com/",
       "domains": [
@@ -126,9 +122,8 @@
       "color": "#CC0000",
       "glyph": "Y",
       "icon": {
-        "bg": "#ece6da",
-        "ink": "#d6200f",
-        "line": "#14110d"
+        "screen": "#f3ede4",
+        "ink": "#d6200f"
       },
       "home": "https://www.youtube.com/tv",
       "androidPackage": "com.google.android.youtube",

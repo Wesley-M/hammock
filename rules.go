@@ -55,11 +55,10 @@ type Service struct {
 	StillWatchingText string      `json:"stillWatchingText,omitempty"`
 }
 
-// IconColors are the home-screen icon's field, letter and line colours.
+// IconColors are the home-screen icon's screen and letter colours.
 type IconColors struct {
-	Bg   string `json:"bg"`
-	Ink  string `json:"ink"`
-	Line string `json:"line"`
+	Screen string `json:"screen"`
+	Ink    string `json:"ink"`
 }
 
 type Rules struct {

@@ -73,4 +73,4 @@
 - Verified in a real Chrome against a fake streaming site; YouTube's TV interface loads in the agent's Chrome.
 - Still to verify on the real PC: the Windows parts, and each service's rules with a signed-in account.
 - Not built: making the PC discoverable as a cast device, lock-screen controls, sharing a YouTube link.
-- Added after first use: sign-ins are copied from the PC's everyday Chrome instead of typed, and the interface was redesigned around one idea, the hanging line.
+- Added after first use: sign-ins are copied from the PC's everyday Chrome instead of typed, and the remote was redesigned for how it is used: lying down, in the dark, without looking. One big touch pad, large plain labels, low light.

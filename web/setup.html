@@ -5,100 +5,83 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hammock setup</title>
 <link rel="icon" sizes="512x512" href="/static/icons/hammock.png">
-<meta name="theme-color" content="#0d0c0a">
+<meta name="theme-color" content="#080706">
 <link rel="stylesheet" href="/static/hammock.css">
 </head>
 <body>
 <main class="setup">
   <header>
-    <h1>Hammock</h1>
-    <div class="line" id="line" data-sag="20"><svg aria-hidden="true"><path class="rest"/><path class="done"/><circle class="post a" r="3"/><circle class="post b" r="3"/><circle class="bead" r="7"/></svg></div>
-    <p>One tap on your phone, and the big screen picks up where you stopped.</p>
+    <img src="/static/icons/hammock.png" alt="">
+    <div><h1>Hammock</h1><p>Tap your phone. Watch on the big screen.</p></div>
   </header>
 
   {{if .OnPC}}
-  <section class="qr">
+  <section class="step qr">
+    <h2>Scan this with your phone</h2>
     <img src="/qr.png" alt="QR code for this page">
-    <div>
-      <h2>Carry on from your phone</h2>
-      <p>Scan this with the phone's camera. It needs to be on the same Wi-Fi as this PC.</p>
-      <code>{{.Base}}/setup</code>
-    </div>
+    <p>Phone and PC need to be on the same Wi-Fi.</p>
+    <code>{{.Base}}/setup</code>
   </section>
   {{end}}
 
   <section class="step">
-    <i>1</i>
-    <div>
-      <h2>Sign in, once</h2>
-      <p>Hammock keeps its own Chrome window, which starts signed out. Skip the passwords and codes: copy the sign-ins this PC's Chrome already has. Only these services are copied, and nothing leaves the PC.</p>
-      <div class="import">
-        <button class="cta" id="impBtn">Copy my sign-ins from Chrome</button>
-        <select id="impProfile" class="hide" aria-label="Chrome profile"></select>
-      </div>
-      <div class="list hide" id="impOut"></div>
-      <p>Not signed in there either? Open the service and sign in with the PC's keyboard.</p>
+    <h2><i>1</i>Sign in</h2>
+    <p>One tap copies the sign-ins this PC's Chrome already has. No passwords, no codes. Nothing leaves the PC.</p>
+    <div class="import">
+      <select id="impProfile" class="hide" aria-label="Chrome profile"></select>
+      <button class="key go" id="impBtn">Copy my sign-ins from Chrome</button>
+    </div>
+    <div class="list hide" id="impOut"></div>
+    <details class="more">
+      <summary>Sign in by hand instead</summary>
+      <p>Open a service on the PC and sign in there with the PC's keyboard.</p>
       <div class="list">
-        {{range .All}}<div class="item"><img src="/static/icons/{{.ID}}.png" alt=""><span>{{.Name}}</span><button class="act" data-open="{{.ID}}">Open on PC</button></div>{{end}}
+        {{range .All}}<div class="item"><img src="/static/icons/{{.ID}}.png" alt=""><span>{{.Name}}</span><button class="key" data-open="{{.ID}}">Open on PC</button></div>{{end}}
       </div>
+    </details>
+  </section>
+
+  <section class="step">
+    <h2><i>2</i>Your profile</h2>
+    <p>Type your profile name. Hammock picks it whenever a service asks who's watching. Part of the name is enough.</p>
+    <div class="field"><label for="profile">Profile name</label><input id="profile" value="{{.Profile}}" autocomplete="off" autocapitalize="off" placeholder="For example: sam"></div>
+    <details class="more">
+      <summary>A different name on one service</summary>
+      {{range .All}}{{if not .Cast}}
+      <div class="field"><label for="p-{{.ID}}">{{.Name}}</label><input id="p-{{.ID}}" data-profile="{{.ID}}" value="{{index $.Profiles .ID}}" autocomplete="off" autocapitalize="off"></div>
+      {{end}}{{end}}
+    </details>
+    <div class="save"><button class="key go" id="save">Save</button><span id="saved"></span></div>
+  </section>
+
+  <section class="step">
+    <h2><i>3</i>Add the icons</h2>
+    <p>On your phone, open each one, then choose <b>⋮</b> and <b>Add to Home screen</b>. Nothing starts on the PC while you do this.</p>
+    <div class="list">
+      {{range .All}}<div class="item"><img src="/static/icons/{{.ID}}.png" alt=""><span>{{.Name}}</span><a class="key" href="/r/{{.ID}}">Open</a></div>{{end}}
     </div>
   </section>
 
   <section class="step">
-    <i>2</i>
-    <div>
-      <h2>Say who's watching</h2>
-      <p>Most services ask for a profile first. Type yours and Hammock picks it. Part of the name is enough: <b>sam</b> matches “Sam” and “Samira K.”</p>
-      <div class="field"><label class="label" for="profile">Profile name</label><input id="profile" value="{{.Profile}}" autocomplete="off" autocapitalize="off"></div>
-      <details class="fold">
-        <summary><span class="label">A different name on one service</span><svg viewBox="0 0 24 24" width="16" height="16"><path d="m6 9 6 6 6-6"/></svg></summary>
-        {{range .All}}{{if not .Cast}}
-        <div class="field"><label class="label" for="p-{{.ID}}">{{.Name}}</label><input id="p-{{.ID}}" data-profile="{{.ID}}" value="{{index $.Profiles .ID}}" autocomplete="off" autocapitalize="off"></div>
-        {{end}}{{end}}
-      </details>
-      <div class="save"><button class="cta" id="save">Save</button><span id="saved"></span></div>
-    </div>
+    <h2><i>4</i>YouTube</h2>
+    <ol>
+      <li>Under “Sign in by hand” in step 1, tap <b>Open on PC</b> next to YouTube. The monitor shows a code.</li>
+      <li>On your phone, go to <b>yt.be/activate</b> and type the code.</li>
+      <li>In the YouTube app, tap <b>Cast</b> and pick the PC. If it isn't listed, choose <b>Link with TV code</b>.</li>
+    </ol>
+    <p>After that: tap the YouTube icon, then Cast in the app. It carries on at the exact second.</p>
   </section>
 
   <section class="step">
-    <i>3</i>
-    <div>
-      <h2>Put the icons on your phone</h2>
-      <p>On your phone, open each one and choose <b>⋮ → Add to Home screen</b> in Chrome. Opening them from this page starts nothing on the PC.</p>
-      <div class="list">
-        {{range .All}}<div class="item"><img src="/static/icons/{{.ID}}.png" alt=""><span>{{.Name}}</span><a class="act" href="/r/{{.ID}}">Open</a></div>{{end}}
-      </div>
-    </div>
-  </section>
-
-  <section class="step">
-    <i>4</i>
-    <div>
-      <h2>Pair the YouTube app</h2>
-      <ol>
-        <li>Tap <b>Open on PC</b> next to YouTube in step 1. YouTube's TV screen appears on the monitor with a sign-in code.</li>
-        <li>On your phone, open <b>yt.be/activate</b> and type that code. Your watch history setting stays as it is.</li>
-        <li>In the YouTube app, tap <b>Cast</b>. If the PC isn't listed, choose <b>Link with TV code</b> and use the code from <b>Settings → Link with TV code</b> on the monitor. The arrows on the YouTube remote move around that screen.</li>
-      </ol>
-      <p>From then on: tap the YouTube icon, then Cast in the YouTube app. It carries on at the exact second.</p>
-    </div>
-  </section>
-
-  <section class="step">
-    <i></i>
-    <div>
-      <h2>PC check</h2>
-      <div class="list" id="checks"><p>Checking…</p></div>
-    </div>
+    <h2>PC check</h2>
+    <div class="list" id="checks"><p>Checking…</p></div>
   </section>
 
   <p class="fine">Hammock {{.Version}} · rules {{.Rules}}</p>
 </main>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="/static/line.js"></script>
 <script>
-const drawLine = () => hang(document.getElementById('line'), 0.5, false); drawLine(); addEventListener('resize', drawLine);
 const post = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hammock': '1' }, body: JSON.stringify(body) });
 let toastT; const toast = (msg) => { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); };
 document.querySelectorAll('[data-open]').forEach((b) => b.onclick = async () => {
