@@ -120,6 +120,19 @@ func TestOpenAndDriveAWebPage(t *testing.T) {
 	if err := p.Command(Cmd{Name: "scroll", X: 0.5, Y: 0.9, Arg: 600}); err != nil {
 		t.Fatal(err)
 	}
+	// Mouse mode: the pointer starts in the middle, moves by what was slid, and clicks there.
+	if err := p.Command(Cmd{Name: "move", X: 30, Y: -40}); err != nil {
+		t.Fatal(err)
+	}
+	var cur struct{ X, Y, W, H float64 }
+	_ = p.eval(p.live(), "", `(() => { const r = document.getElementById('__hcur').getBoundingClientRect(); return {X: r.left + 5, Y: r.top + 3, W: innerWidth, H: innerHeight}; })()`, &cur)
+	if !near(cur.X, cur.W/2+30, 2) || !near(cur.Y, cur.H/2-40, 2) {
+		t.Errorf("pointer drawn at %.0f,%.0f in a %.0fx%.0f page", cur.X, cur.Y, cur.W, cur.H)
+	}
+	_ = p.eval(p.live(), "", `(document.title = 'again', true)`, nil)
+	if err := p.Command(Cmd{Name: "click"}); err != nil {
+		t.Fatal(err)
+	}
 	time.Sleep(400 * time.Millisecond)
 	var got struct {
 		Title, Typed string

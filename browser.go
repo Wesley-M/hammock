@@ -32,6 +32,7 @@ type Browser interface {
 	Frames() []frame
 	Navigate(url string) error
 	Click(x, y float64) error
+	Move(x, y float64) error
 	Key(name string) error
 	Screen() (Screen, error)
 	// Shot is a quick picture of the page plus its size in page pixels.
@@ -298,6 +299,14 @@ func (w *windowBrowser) Shot() ([]byte, float64, float64, error) {
 	defer cancel()
 	img, err := chromedp.Run(tctx, chromedp.CaptureScreenshot())
 	return img, size.W, size.H, err
+}
+
+func (w *windowBrowser) Move(x, y float64) error {
+	tab := w.tabCtx()
+	if tab == nil {
+		return errClosed
+	}
+	return w.do(tab, 5*time.Second, call(input.DispatchMouseEvent, input.DispatchMouseEventParams{Type: input.DispatchMouseEventTypeMouseMoved, X: x, Y: y}))
 }
 
 func (w *windowBrowser) Scroll(x, y, dy float64) error {

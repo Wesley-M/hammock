@@ -483,6 +483,10 @@ func (b *extBrowser) Shot() ([]byte, float64, float64, error) {
 	return img, size.W, size.H, err
 }
 
+func (b *extBrowser) Move(x, y float64) error {
+	return b.cdp("", "Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "x": x, "y": y}, nil)
+}
+
 func (b *extBrowser) Scroll(x, y, dy float64) error {
 	return b.cdp("", "Input.dispatchMouseEvent", map[string]any{"type": "mouseWheel", "x": x, "y": y, "deltaX": 0, "deltaY": dy}, nil)
 }

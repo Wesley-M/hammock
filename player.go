@@ -58,7 +58,7 @@ type Cmd struct {
 
 // webCmds act on any page, not only on a player, so only paired phones
 // may send them.
-var webCmds = map[string]bool{"tap": true, "scroll": true, "text": true, "nav": true}
+var webCmds = map[string]bool{"tap": true, "scroll": true, "text": true, "nav": true, "move": true, "click": true, "wheel": true}
 
 // Controller is what the HTTP server needs; Player is the real one.
 type Controller interface {
@@ -88,6 +88,8 @@ type Player struct {
 	launchCancel context.CancelFunc
 	launchedAt   time.Time
 	viewW, viewH float64 // page size at the last Shot
+	curX, curY   float64 // the pointer drawn on the page
+	curSet       bool
 
 	volMu    sync.Mutex
 	vol      int
@@ -147,6 +149,7 @@ func (p *Player) browser() Browser {
 	}
 	p.mu.Lock()
 	p.br, p.videoFrame = b, ""
+	p.viewW, p.viewH, p.curSet = 0, 0, false
 	p.mu.Unlock()
 	return b
 }
@@ -674,6 +677,37 @@ func (p *Player) Command(c Cmd) error {
 			return b.Click(c.X*w, c.Y*h)
 		}
 		return b.Scroll(c.X*w, c.Y*h, c.Arg)
+	case "move", "click", "wheel":
+		// A pointer drawn on the PC's page, moved like a laptop trackpad.
+		p.mu.Lock()
+		w, h := p.viewW, p.viewH
+		p.mu.Unlock()
+		if w == 0 || h == 0 {
+			var size struct{ W, H float64 }
+			if err := b.Eval("", `({W: innerWidth, H: innerHeight})`, &size); err != nil || size.W == 0 {
+				return errors.New("The page isn't ready yet")
+			}
+			w, h = size.W, size.H
+		}
+		p.mu.Lock()
+		p.viewW, p.viewH = w, h
+		if !p.curSet {
+			p.curX, p.curY, p.curSet = w/2, h/2, true
+		}
+		if c.Name == "move" {
+			p.curX = min(w-1, max(0, p.curX+c.X))
+			p.curY = min(h-1, max(0, p.curY+c.Y))
+		}
+		x, y := p.curX, p.curY
+		p.mu.Unlock()
+		_ = p.eval(b, "", js("cursor", x, y), nil)
+		switch c.Name {
+		case "click":
+			return b.Click(x, y)
+		case "wheel":
+			return b.Scroll(x, y, c.Arg)
+		}
+		return b.Move(x, y)
 	case "text":
 		return b.Type(c.Text)
 	case "nav":

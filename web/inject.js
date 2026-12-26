@@ -214,6 +214,29 @@
     return h.all('input[type=password],input[type=email],input[autocomplete~=username],input[name*=userLogin i]').some(ok);
   };
 
+  // A pointer drawn on the page, for the phone's mouse mode. It fades when
+  // left alone. (Built node by node: some sites forbid innerHTML.)
+  h.cursor = (x, y) => {
+    let c = document.getElementById('__hcur');
+    if (!c) {
+      const NS = 'http://www.w3.org/2000/svg';
+      c = document.createElement('div'); c.id = '__hcur';
+      c.style.cssText = 'position:fixed;left:0;top:0;width:30px;height:30px;z-index:2147483647;pointer-events:none;transition:opacity .4s;will-change:transform;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))';
+      const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', '30'); svg.setAttribute('height', '30');
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('d', 'M4 2l15 9-6.500 1.500L16 20l-3 1.500-3.500-7.500L4 18z');
+      path.setAttribute('fill', '#fff'); path.setAttribute('stroke', '#000'); path.setAttribute('stroke-width', '1.500'); path.setAttribute('stroke-linejoin', 'round');
+      svg.appendChild(path); c.appendChild(svg);
+      (document.fullscreenElement || document.documentElement).appendChild(c);
+    }
+    const home = document.fullscreenElement || document.documentElement;
+    if (c.parentNode !== home) home.appendChild(c);
+    c.style.transform = 'translate(' + (x - 5) + 'px,' + (y - 3) + 'px)';
+    c.style.opacity = '1';
+    clearTimeout(h.curT); h.curT = setTimeout(() => { c.style.opacity = '0'; }, 5000);
+    return true;
+  };
+
   h.css = (sel) => {
     const el = h.all(sel).find(visible);
     return el ? center(el) : none();
