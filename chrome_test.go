@@ -51,7 +51,7 @@ func fakeSite(t *testing.T) *httptest.Server {
 		return `<nav><a href="/list">Continuar assistindo</a></nav>` + filler + filler + `<div id="slot"></div>` + filler + `
 <script>addEventListener('scroll', () => { if (scrollY > 300 && !slot.firstChild) slot.innerHTML = ` + "`" + rail + "`" + `; });</script>`
 	}
-	mux.HandleFunc("/home", page(lazyRail(`<section><h2>Continuar assistindo como Wes</h2><div class="row"><a class="tile" href="/watch/42">a</a><a class="tile" href="/watch/7">b</a></div></section>`)))
+	mux.HandleFunc("/home", page(lazyRail(`<section><h2>Continuar assistindo como Sam</h2><div class="row"><a class="tile" href="/watch/42">a</a><a class="tile" href="/watch/7">b</a></div></section>`)))
 	// A site whose tiles open a details page with a Resume button.
 	mux.HandleFunc("/home2", page(lazyRail(`<section><h2><span>Continue Watching</span></h2><div class="row"><a class="tile" href="/details/42">a</a></div></section>`)))
 	mux.HandleFunc("/details/42", page(`<h1>Some Show</h1><button onclick="location.href='/watch/42'">Retomar</button>`))
@@ -70,7 +70,7 @@ func fakeSite(t *testing.T) *httptest.Server {
 	// "Who's watching?" in front of the home page, as most services do.
 	mux.HandleFunc("/gate", page(`<h1>Quem está assistindo?</h1><div class="row">
 <div class="tile" role="button" tabindex="0" onclick="location.href='/empty'"><span>Ana</span></div>
-<div class="tile" role="button" tabindex="0" onclick="location.href='/home'"><span>Wesley M.</span></div>
+<div class="tile" role="button" tabindex="0" onclick="location.href='/home'"><span>Samira K.</span></div>
 <a href="/empty">Gerenciar perfis</a></div>`))
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
@@ -194,7 +194,7 @@ func TestPicksTheProfileOnAWhoIsWatchingScreen(t *testing.T) {
 	site := fakeSite(t)
 	p := chromePlayer(t, Service{ID: "fake", Name: "Fakeflix", Home: site.URL + "/gate", Seek: "video",
 		Steps: []Step{{Op: "rail", Text: "continuar assistindo", Link: "/watch/", Nav: true, Timeout: 15}}})
-	p.cfg.SetProfiles("wesley", nil)
+	p.cfg.SetProfiles("samira", nil)
 	p.Launch("fake")
 	st := waitPhase(t, p, "playing", 40*time.Second)
 	if st.Video == nil || !strings.HasSuffix(st.Video.URL, "/watch/42") {

@@ -91,13 +91,13 @@ func TestCommandAndConfig(t *testing.T) {
 	if len(ctl.cmds) != 1 || ctl.cmds[0].Name != "seekBy" || ctl.cmds[0].Arg != -10 {
 		t.Errorf("cmds %+v", ctl.cmds)
 	}
-	post(t, ts.URL+"/api/config", `{"profile":" wesley ","profiles":{"netflix":" Wes ","bogus":"x"}}`, true)
+	post(t, ts.URL+"/api/config", `{"profile":" samira ","profiles":{"netflix":" Sam ","bogus":"x"}}`, true)
 	saved := loadConfig()
-	if saved.Profile("hbo") != "wesley" || saved.Profile("netflix") != "Wes" {
+	if saved.Profile("hbo") != "samira" || saved.Profile("netflix") != "Sam" {
 		t.Errorf("default %q, netflix %q", saved.Profile("hbo"), saved.Profile("netflix"))
 	}
 	got := saved.ProfilesCopy()
-	if got["netflix"] != "Wes" || len(got) != 1 {
+	if got["netflix"] != "Sam" || len(got) != 1 {
 		b, _ := json.Marshal(got)
 		t.Errorf("saved profiles %s", b)
 	}

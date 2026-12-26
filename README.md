@@ -22,8 +22,6 @@ irm https://raw.githubusercontent.com/Wesley-M/hammock/main/install.ps1 | iex
 
 This downloads `hammock.exe` to `%LocalAppData%\Hammock`, makes it start at login, opens the firewall for it and starts it. A page with a QR code opens; scan it with your phone. Run the same line again to update.
 
-While the repository is private that line can't download anything. Instead, download `hammock.exe` and `install.ps1` from the Releases page and run `.\install.ps1 -From .\hammock.exe`.
-
 ### PC settings that matter
 
 `hammock doctor` checks these and `hammock doctor --fix` sets them (the same checks show on the setup page):
@@ -54,7 +52,7 @@ If the resume point is a few seconds off, use −10 / +10. The remote shows the 
 
 ## When a service stops working
 
-Sites change their pages. The rules for each service are data in [`services.json`](services.json): which heading marks the rail, which buttons mean resume, skip and next. The agent downloads this file from the repository every six hours (once the repository is public), so a fix pushed here reaches the PC without reinstalling.
+Sites change their pages. The rules for each service are data in [`services.json`](services.json): which heading marks the rail, which buttons mean resume, skip and next. The agent downloads this file from the repository every six hours, so a fix pushed here reaches the PC without reinstalling.
 
 To try a change on the PC first, put a copy at `%LocalAppData%\Hammock\services.local.json`; it overrides everything. Bump `version` when you change the file in the repository.
 

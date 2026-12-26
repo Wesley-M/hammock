@@ -51,8 +51,7 @@
 - Updating the PC is re-running the same install line.
 
 ## Repo
-- Local folder `/Users/wesleymas/Personal/hammock`, pushed to a new private repo `Wesley-M/hammock`.
-- `Wesley-M` is the only GitHub account logged in here; tell me if your personal account is a different one.
+- Local folder `/Users/wesleymas/Personal/hammock`, pushed to the public repo `Wesley-M/hammock`.
 - Contents: Go agent, remote page, service rules, install script, CI workflow, README, and this plan as `PLAN.md`.
 
 ## Build order
