@@ -264,3 +264,61 @@ details.more[open] { display: grid; gap: 12px; }
 #privBox h3 { font-size: 17px; font-weight: 600; }
 #privBox .key { justify-self: start; padding: 0 22px; }
 .web .fine + .fine { margin-top: -2px; }
+
+/* header: what's on, tap to change */
+.head .what { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 0 1 auto; min-height: 44px; padding: 0 6px 0 0; border-radius: 14px; text-align: left; }
+.head .what svg { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--dim); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; margin-left: -4px; }
+.head .what:active { background: var(--key); }
+.head .seg { flex: none; }
+.seg button { padding: 0 14px; }
+
+/* start: compact tiles, then tabs, then any page */
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.row.tile { flex-direction: column; justify-content: center; gap: 8px; min-height: 104px; padding: 14px 6px 12px; text-align: center; }
+.row.tile img { width: 48px; height: 48px; }
+.row.tile b { font-size: 15px; font-weight: 500; }
+.key.slim { min-height: 50px; font-size: 15px; color: var(--soft); }
+.card { background: var(--key); border-radius: 24px; padding: 18px 18px 20px; }
+.card h2 { font-size: 19px; font-weight: 600; }
+.card p { color: var(--soft); font-size: 16px; line-height: 1.45; margin-top: 6px; }
+
+/* finish */
+#doneSheet .panel { gap: 10px; }
+#doneSheet h2 { font-size: 20px; font-weight: 600; color: var(--text); padding: 6px 4px 6px; }
+
+/* setup: a checklist that ticks itself */
+.tally { color: var(--soft); padding: 0 4px; font-size: 17px; }
+.step.done h2 i { background: var(--good); }
+.step.done { background: color-mix(in oklab, var(--pad) 70%, var(--black)); }
+.extras { font-size: 16px; font-weight: 500; color: var(--dim); padding: 14px 4px 0; }
+.step.fold summary { list-style: none; cursor: pointer; }
+.step.fold summary::-webkit-details-marker { display: none; }
+.step.fold h2 i, #privBox h2 i { background: var(--key-on); color: var(--soft); }
+#privBox.done h2 i { background: var(--good); color: var(--black); }
+#privBox .key { justify-self: start; padding: 0 22px; }
+
+/* nothing may ever be wider than the phone */
+html, body { max-width: 100%; overflow-x: hidden; }
+.remote > * { min-width: 0; max-width: 100%; }
+.keys.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.keys.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.keys.four { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.6fr); }
+.chips { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rows { grid-template-columns: minmax(0, 1fr); }
+.key { min-width: 0; }
+.row.tile b { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.head { min-width: 0; }
+.head .what { flex: 1 1 0; }
+.head .what b { flex: 0 1 auto; }
+.head span#link { flex: none; margin-left: 0; }
+.head .seg { margin-left: 0; }
+.head .x { margin-left: 0 !important; }
+.web div { min-width: 0; }
+.toast { max-width: calc(100vw - 32px); }
+@media (max-width: 370px) {
+  .seg button { padding: 0 10px; font-size: 14px; }
+  .head { gap: 8px; }
+  .chips .key { font-size: 14px; }
+}
+@media (max-width: 370px) { .keys.four .key, .dpad .key { font-size: 15px; padding: 0 4px; } }

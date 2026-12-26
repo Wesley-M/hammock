@@ -13,7 +13,9 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	qrcode "github.com/skip2/go-qrcode"
@@ -158,6 +160,9 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) bool {
 	}
 	if subtle.ConstantTimeCompare([]byte(k), []byte(s.cfg.Key)) == 1 {
 		http.SetCookie(w, &http.Cookie{Name: "hk", Value: k, Path: "/", MaxAge: 10 * 365 * 24 * 3600, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+		if !isLocal(r) { // a phone has connected: the setup page ticks that step
+			_ = os.WriteFile(filepath.Join(s.cfg.DataDir, "phone"), []byte("1"), 0o600)
+		}
 	}
 	q := r.URL.Query()
 	q.Del("k")
@@ -252,7 +257,7 @@ func (s *Server) tabs(w http.ResponseWriter, r *http.Request) {
 	}
 	list, err := s.tabsFn()
 	if err != nil && strings.Contains(err.Error(), "unknown op") {
-		err = errors.New("Chrome on the PC has an older Hammock extension. On the PC, open chrome://extensions and press the round arrow on Hammock.")
+		err = errors.New("Chrome on the PC needs a restart. Quit Chrome there and open it again.")
 	}
 	if err != nil {
 		fail(w, 503, err.Error())
@@ -445,7 +450,11 @@ func (s *Server) saveConfig(w http.ResponseWriter, r *http.Request) {
 // extInfo tells the setup page whether Chrome's Hammock extension is
 // connected and where its folder is.
 func (s *Server) extInfo(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, map[string]any{"connected": s.ext != nil && s.ext.Connected(), "folder": s.extDir})
+	_, err := os.Stat(filepath.Join(s.cfg.DataDir, "phone"))
+	writeJSON(w, 200, map[string]any{
+		"connected": s.ext != nil && s.ext.Connected(), "folder": s.extDir,
+		"private": s.privateOK(), "phone": err == nil || (!isLocal(r) && s.paired(r)),
+	})
 }
 
 // extShow opens Chrome's extensions page and the extension's folder on the

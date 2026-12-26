@@ -14,15 +14,17 @@
 <body>
 <main class="remote">
   <header class="head">
-    <img id="headIcon" src="/static/icons/hammock.png" alt="">
-    <b id="headName">Hammock</b>
+    <button class="what" id="whatKey" aria-label="Change what's on the PC">
+      <img id="headIcon" src="/static/icons/hammock.png" alt="">
+      <b id="headName">Hammock</b>
+      <svg class="hide" id="headChev" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg>
+    </button>
     <span id="link" class="hide"><i class="off"></i>Can't reach the PC</span>
     <div class="seg hide" id="seg" role="tablist">
       <button id="segPad" class="on" role="tab">Remote</button>
-      <button id="segView" role="tab">Screen</button>
-      <button id="segMouse" role="tab">Mouse</button>
+      <button id="segPoint" role="tab">Pointer</button>
     </div>
-    <button class="x hide" id="closeKey" aria-label="Close this on the PC"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <button class="x hide" id="closeKey" aria-label="Finish"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   </header>
 
   <section class="pin hide" id="pin">
@@ -35,17 +37,24 @@
   <section class="start hide" id="start">
     <button class="key hide" id="backKey">Back to the remote</button>
     <h1>What do you want on the big screen?</h1>
-    <div class="rows" id="rows"></div>
-    <form class="web" id="webForm">
-      <label for="webInput">Or open any web page</label>
+    <div class="pick">
+      <label>Carry on watching</label>
+      <div class="tiles" id="rows"></div>
+    </div>
+    <div class="pick hide" id="tabsBox">
+      <label>Open on the PC right now</label>
+      <div class="rows" id="tabRows"></div>
+      <button class="key slim hide" id="tabsAll"></button>
+      <p class="fine hide" id="tabsWhy"></p>
+    </div>
+    <form class="web hide" id="webForm">
+      <label for="webInput">Any web page</label>
       <div><input id="webInput" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="Address or search"><button class="key go" type="submit">Open</button></div>
-      <p class="fine hide" id="webLocked"></p>
       <p class="fine hide" id="webPrivate"></p>
     </form>
-    <div class="pick hide" id="tabsBox">
-      <label>Or pick a tab that's open on the PC</label>
-      <div class="rows" id="tabRows"></div>
-      <p class="fine hide" id="tabsWhy"></p>
+    <div class="card hide" id="pairCard">
+      <h2>Connect this phone for more</h2>
+      <p>At the PC, open Hammock's setup page and point this phone's camera at the code. You do it once. Then you can open any web page, pick a tab, and use the pointer.</p>
     </div>
   </section>
 
@@ -81,18 +90,18 @@
   <section class="view hide" id="view" aria-label="The PC's screen">
     <img id="viewImg" alt="">
     <i class="dot" id="viewDot"></i>
-    <p class="tip" id="viewTip">Tap to click. Slide to scroll.</p>
+    <p class="tip" id="viewTip">Tap what you want to click. Slide to scroll.</p>
     <div class="say hide" id="viewSay"><p id="viewText"></p></div>
   </section>
   <!-- a trackpad: the pointer is on the big screen -->
   <section class="track hide" id="track" aria-label="Trackpad">
-    <div class="say"><h2>Mouse</h2><p>Slide to move the pointer on the big screen. Tap to click. Two fingers to scroll.</p></div>
+    <div class="say"><h2>Trackpad</h2><p>Slide to move the pointer on the big screen. Tap to click. Two fingers to scroll.</p></div>
   </section>
   <section class="keys four hide" id="webRow">
     <button class="key" data-nav="back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button>
     <button class="key" data-nav="reload" aria-label="Reload"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.100-5"/><path d="M19 4v4h-4"/></svg></button>
     <button class="key" id="typeKey">Type</button>
-    <button class="key" id="goKey">New page</button>
+    <button class="key" id="picKey">Trackpad</button>
   </section>
   <form class="typebar hide" id="typeBar">
     <input id="typeInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder="Type here, then Send">
@@ -124,11 +133,6 @@
 <div class="sheet" id="sheet" aria-hidden="true">
   <div class="panel" role="dialog" aria-label="More">
     <div class="grab" id="grab"></div>
-    <h2>When you're done</h2>
-    <div class="keys two">
-      <button class="key" id="back">Back to phone</button>
-      <button class="key stop" id="stop">Stop</button>
-    </div>
     <h2>Turn the screen off after</h2>
     <div class="chips" id="chips">
       <button class="key on" data-min="0">Off</button><button class="key" data-min="15">15 m</button><button class="key" data-min="30">30 m</button>
@@ -146,10 +150,19 @@
       <button class="key" data-key="down" aria-label="Down"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
       <span></span>
     </div>
-    <h2>Put something else on</h2>
-    <nav class="services" id="services"></nav>
-    <button class="key" id="sheetWeb">Open a web page or a tab</button>
+    <button class="key" id="sheetWeb">Put something else on</button>
     <a class="link" href="/setup">Setup</a>
+  </div>
+</div>
+<!-- one way to finish, with the only choice that matters -->
+<div class="sheet" id="doneSheet" aria-hidden="true">
+  <div class="panel" role="dialog" aria-label="Finish">
+    <div class="grab"></div>
+    <h2 id="doneTitle">Finished?</h2>
+    <button class="key" id="doneClose">Close it on the PC</button>
+    <button class="key" id="doneOff">Close it and turn the screen off</button>
+    <button class="key hide" id="back">Keep watching on this phone</button>
+    <button class="key go" id="doneKeep">Keep it on</button>
   </div>
 </div>
 <div class="toast" id="toast" role="status"></div>
@@ -171,7 +184,7 @@ let toastT; const toast = (msg, ms) => { const t = $('toast'); t.textContent = m
 const buzz = (ms) => { try { navigator.vibrate && navigator.vibrate(ms || 10); } catch (e) {} };
 
 const demoState = () => {
-  const d = DEMO_SVC, base = { service: d.id, serviceName: d.name, message: '', resumedAt: -1, sleepAt: 0, volume: 42, muted: false, paired: true };
+  const d = DEMO_SVC, base = { service: d.id, serviceName: d.name, message: '', resumedAt: -1, sleepAt: 0, volume: 42, muted: false, paired: !Q.has('unpaired'), private: true };
   return {
     playing: { ...base, phase: 'playing', resumedAt: 1421, video: { has: true, t: 1421 + (Date.now() / 1000 % 60), d: 2890, paused: false, title: 'The Bear: Forks' } },
     busy: { ...base, phase: 'finding' },
@@ -197,11 +210,10 @@ const cmd = (name, arg, key) => send(name, arg, key).then((ok) => { if (ok) setT
 let pending = null;
 let choosing = false;                  // picking something else while the PC keeps playing
 let autoPad = false;                   // a web page was just opened: go to the pad if it turns out to play a video
-const starting = (svc) => { choosing = false; autoPad = svc.id === 'web'; pending = { svc, until: Date.now() + 2500 }; setView(svc.id === 'web'); render(); };
+const starting = (svc) => { choosing = false; autoPad = svc.id === 'web'; pending = { svc, until: Date.now() + 2500 }; setMode(svc.id === 'web' ? 'point' : 'pad'); render(); };
 const launch = (id) => { const svc = byId(id); if (!svc) return; buzz(); sessionStorage.setItem('launched', id); starting(svc); return post('/api/launch', { service: id }).then(poll); };
 const openWeb = async (typed) => {
   typed = (typed || '').trim(); if (!typed) return;
-  if (st && !st.paired) { toast('Scan the code on the PC’s setup page with this phone once. After that you can open any page.', 6000); return; }
   buzz(); starting(WEB);
   if (!(await post('/api/open', { url: typed }))) pending = null;
   poll();
@@ -253,7 +265,7 @@ function render() {
   const real = phase;
   if (choosing && !pending) phase = 'idle';
   v = S && !pending && st.video && st.video.has ? st.video : null;
-  if (autoPad && v && !v.paused && v.d > 90 && viewOn) { autoPad = false; viewOn = false; }
+  if (autoPad && v && !v.paused && v.d > 90 && (viewOn || mouseOn)) { autoPad = false; viewOn = mouseOn = false; }
   show($('link'), !reached);
   $('headIcon').src = '/static/icons/' + (S && S.id !== 'web' ? S.id : 'hammock') + '.png';
   $('headName').textContent = S ? S.name : 'Hammock';
@@ -267,10 +279,12 @@ function render() {
   show($('start'), idle); show($('setupLink'), idle && !choosing);
   show($('backKey'), choosing);
   if (idle) loadTabs();
-  show($('seg'), live || err); show($('closeKey'), real !== 'idle' && !choosing);
-  $('headName').classList.toggle('hide', live || err);
-  const other = viewOn || mouseOn, paired0 = !st || st.paired !== false;
-  $('segPad').classList.toggle('on', !other); $('segView').classList.toggle('on', viewOn); $('segMouse').classList.toggle('on', mouseOn);
+  show($('seg'), (live || err) && paired); show($('closeKey'), real !== 'idle' && !choosing);
+  show($('headChev'), real !== 'idle' && !choosing);
+  show($('pairCard'), idle && !paired); show($('webForm'), paired);
+  const other = viewOn || mouseOn, paired0 = paired;
+  $('segPad').classList.toggle('on', !other); $('segPoint').classList.toggle('on', other);
+  $('picKey').textContent = viewOn ? 'Trackpad' : 'Screen';
   show($('pad'), !idle && !(other && (live || err)));
   show($('view'), (live || err) && viewOn);
   show($('track'), (live || err) && mouseOn);
@@ -278,10 +292,8 @@ function render() {
   show($('webRow'), (live || err) && other);
   if (!((live || err) && other)) show($('typeBar'), false);
   show($('more'), !idle);
-  show($('webLocked'), !paired);
   show($('webPrivate'), paired && !!st);
-  $('webPrivate').textContent = st && st.private ? 'Opens in a private window. Nothing is kept when you close it.' : 'Opens in the normal Chrome window. For a private one, see “Private window” on the PC’s setup page.';
-  $('webLocked').textContent = 'To unlock this, scan the code on the PC’s setup page with this phone once.';
+  $('webPrivate').textContent = st && st.private ? 'Opens in a private window. Nothing is kept when you close it.' : 'Opens in the normal Chrome window. The PC’s setup page can make it private.';
 
   let title = '', text = '', go = '';
   if (busy) { [title, text] = busyText(S, phase); text = (st && !pending && st.message) || text; }
@@ -289,10 +301,9 @@ function render() {
   else if (phase === 'ready' && !v && S.id !== 'web') { title = 'Ready'; text = st.message; }
   // A page where Hammock sees no player: the pad presses the keys players listen to.
   keysPad = live && !v && S.id === 'web';
-  $('zlText').textContent = keysPad ? '← key' : acc.zl ? $('zlText').textContent : '10 sec';
-  $('zrText').textContent = keysPad ? '→ key' : acc.zr ? $('zrText').textContent : '10 sec';
-  $('tip').textContent = keysPad ? 'Tap for space, slide sideways for the arrow keys, up or down for volume' : 'Slide sideways to scrub, up or down for volume';
-  if (keysPad) { show($('icoPlay'), true); show($('icoPause'), true); }
+  $('zlText').textContent = keysPad ? 'Back' : acc.zl ? $('zlText').textContent : '10 sec';
+  $('zrText').textContent = keysPad ? 'Forward' : acc.zr ? $('zrText').textContent : '10 sec';
+  $('tip').textContent = keysPad ? 'Tap to play or pause. Slide sideways to skip, up or down for volume.' : 'Tap the sides to skip. Slide sideways to scrub, up or down for volume.';
   const saying = !!title;
   canRetry = !!go;
   show($('say'), saying);
@@ -304,16 +315,17 @@ function render() {
     show($('dots'), busy);
     if (busy) { const i = ORDER.indexOf(phase); [...$('dots').children].forEach((d, n) => d.className = n < i ? 'done' : n === i ? 'cur' : ''); }
   }
-  show($('tip'), !saying && (keysPad || +(localStorage.getItem('opens') || 0) <= 6));
+  show($('tip'), !saying);
   show($('viewSay'), viewOn && !paired);
   $('viewText').textContent = 'To see and tap the PC’s screen, scan the code on the PC’s setup page with this phone once.';
-  show($('viewTip'), viewOn && paired && +(localStorage.getItem('views') || 0) <= 4);
+  show($('viewTip'), viewOn && paired);
 
   show($('now'), live && !screen && (!!v || phase === 'playing'));
   show($('bar'), live && !!v);
   show($('volRow'), live);
   show($('episodeRow'), live && !screen && S.id !== 'web' && !S.cast);
   show($('back'), !!(S && S.AppLink));
+  $('doneTitle').textContent = S ? 'Finished with ' + S.name + '?' : 'Finished?';
   let paused = true;
   if (v) {
     paused = Date.now() < optimistic ? !$('icoPlay').classList.contains('hide') : v.paused;
@@ -336,7 +348,6 @@ function render() {
   const left = st && st.sleepAt ? Math.max(1, Math.round((st.sleepAt * 1000 - Date.now()) / 60000)) : 0;
   $('moreText').textContent = left ? 'More · screen off in ' + left + ' min' : 'More';
   if (st && !st.sleepAt) [...$('chips').children].forEach((b) => b.classList.toggle('on', b.dataset.min === '0'));
-  [...$('services').children].forEach((a) => a.classList.toggle('cur', !!S && a.dataset.id === S.id));
   if (viewOn && (live || err)) viewLoop();
 }
 
@@ -370,15 +381,11 @@ addEventListener('appinstalled', () => show($('pin'), false));
 
 // ---- start screen and service list ----
 for (const s of ALL) {
-  const row = document.createElement('button'); row.className = 'row';
+  const row = document.createElement('button'); row.className = 'row tile';
   const img = document.createElement('img'); img.src = '/static/icons/' + s.id + '.png'; img.alt = '';
   const b = document.createElement('b'); b.textContent = s.name;
-  const sub = document.createElement('span'); sub.textContent = s.cast ? 'Open it, then cast from the app' : 'Play my latest';
-  const txt = document.createElement('div'); txt.append(b, sub);
-  row.append(img, txt); row.onclick = () => launch(s.id); $('rows').append(row);
-  const a = document.createElement('button'); a.dataset.id = s.id;
-  const i2 = document.createElement('img'); i2.src = img.src; i2.alt = '';
-  a.append(i2, document.createTextNode(s.name)); a.onclick = () => { openSheet(false); launch(s.id); }; $('services').append(a);
+  row.append(img, b); row.setAttribute('aria-label', s.cast ? 'Open ' + s.name : 'Play my latest on ' + s.name);
+  row.onclick = () => launch(s.id); $('rows').append(row);
 }
 $('webForm').onsubmit = (e) => { e.preventDefault(); $('webInput').blur(); openWeb($('webInput').value); };
 
@@ -543,11 +550,17 @@ function scroller(sendFn) {
 
 // ---- the PC's screen: a live picture you tap and slide on ----
 const view = $('view'), viewImg = $('viewImg');
-function setMode(m) { viewOn = m === 'screen'; mouseOn = m === 'mouse'; if (viewOn) localStorage.setItem('views', +(localStorage.getItem('views') || 0) + 1); render(); }
-function setView(on) { setMode(on ? 'screen' : 'pad'); }
+// Two modes: the Remote, and the Pointer. The Pointer is either the PC's
+// screen to tap on, or a trackpad; the phone remembers which you like.
+function setMode(m) {
+  if (m === 'point') m = localStorage.getItem('pointer') === 'mouse' ? 'mouse' : 'screen';
+  if (m === 'screen' || m === 'mouse') localStorage.setItem('pointer', m);
+  viewOn = m === 'screen'; mouseOn = m === 'mouse'; render();
+}
+function setView(on) { setMode(on ? 'point' : 'pad'); }
 $('segPad').onclick = () => { buzz(); autoPad = false; setMode('pad'); };
-$('segView').onclick = () => { buzz(); autoPad = false; setMode('screen'); };
-$('segMouse').onclick = () => { buzz(); autoPad = false; setMode('mouse'); };
+$('segPoint').onclick = () => { buzz(); autoPad = false; setMode('point'); };
+$('picKey').onclick = () => { autoPad = false; setMode(viewOn ? 'mouse' : 'screen'); };
 
 // ---- mouse: slide to move the pointer on the PC, tap to click ----
 {
@@ -637,12 +650,13 @@ $('typeBar').onsubmit = async (e) => {
   await send('key', 0, 'enter');
 };
 $('typeDel').onclick = () => send('key', 0, 'backspace');
-$('goKey').onclick = $('sheetWeb').onclick = () => { buzz(); openSheet(false); choosing = true; tabsAt = 0; render(); };
-$('headIcon').onclick = () => { if (!S || choosing) return; buzz(); choosing = true; tabsAt = 0; render(); };
+$('sheetWeb').onclick = () => { buzz(); openSheet(false); choosing = true; tabsAt = 0; render(); };
+$('whatKey').onclick = () => { if (!S || choosing) return; buzz(); choosing = true; tabsAt = 0; render(); };
 $('backKey').onclick = () => { buzz(); choosing = false; render(); };
 
 // ---- tabs already open in the PC's Chrome ----
-let tabsAt = 0, tabsSeen = '';
+let tabsAt = 0, tabsSeen = '', tabsOpen = false;
+$('tabsAll').onclick = () => { tabsOpen = true; tabsAt = 0; tabsSeen = ''; loadTabs(); };
 async function loadTabs() {
   if (Date.now() - tabsAt < 4000) return; tabsAt = Date.now();
   let list = [], why = '';
@@ -652,13 +666,15 @@ async function loadTabs() {
   const seen = JSON.stringify([list, why]);
   if (seen === tabsSeen) return; tabsSeen = seen;
   const box = $('tabRows'); box.textContent = '';
-  for (const t of list.slice(0, 12)) {
+  const few = tabsOpen ? list.slice(0, 30) : list.slice(0, 4);
+  $('tabsAll').textContent = 'Show all ' + list.length; show($('tabsAll'), list.length > few.length);
+  for (const t of few) {
     let host = ''; try { host = new URL(t.url).hostname.replace(/^www\./, ''); } catch (e) {}
     const b = document.createElement('button'); b.className = 'row tab';
     const mark = document.createElement('i'); mark.textContent = (host[0] || '?').toUpperCase();
     if (t.icon) { const img = document.createElement('img'); img.alt = ''; img.referrerPolicy = 'no-referrer'; img.onload = () => mark.classList.add('has'); img.onerror = () => img.remove(); img.src = t.icon; mark.appendChild(img); }
     const txt = document.createElement('div'), name = document.createElement('b'), sub = document.createElement('span');
-    name.textContent = t.title || host; sub.textContent = t.current ? 'On the remote now · tap to bring it to the front' : host + (t.audible ? ' · playing sound' : '');
+    name.textContent = t.title || host; sub.textContent = t.current ? 'On the remote now · tap to show it' : host + (t.audible ? ' · playing sound' : '');
     txt.append(name, sub); b.append(mark, txt);
     b.onclick = async () => {
       buzz(); b.classList.add('hit');
@@ -667,7 +683,7 @@ async function loadTabs() {
       if (!ok) return;
       choosing = false;
       const s = await poll();
-      setMode(s && s.video && s.video.has ? 'pad' : 'screen');
+      setMode(s && s.video && s.video.has ? 'pad' : 'point');
     };
     box.appendChild(b);
   }
@@ -691,8 +707,9 @@ document.querySelectorAll('[data-key]').forEach((b) => b.onclick = () => cmd('ke
 $('scrub').oninput = () => { dragging = true; const sc = $('scrub'); $('cur').textContent = fmt(sc.value); sc.style.setProperty('--p', (sc.value / sc.max * 100) + '%'); };
 $('scrub').onchange = () => { const t = +$('scrub').value; dragging = false; jump(t); cmd('seekTo', t); };
 
-const sheet = $('sheet');
-const openSheet = (on) => { sheet.classList.toggle('open', on); sheet.setAttribute('aria-hidden', on ? 'false' : 'true'); };
+const sheet = $('sheet'), doneSheet = $('doneSheet');
+const setSheet = (el, on) => { el.classList.toggle('open', on); el.setAttribute('aria-hidden', on ? 'false' : 'true'); };
+const openSheet = (on) => { setSheet(sheet, on); if (!on) setSheet(doneSheet, false); };
 $('more').onclick = () => openSheet(true);
 // Slide up on More to open it; slide the sheet down to close it. The page
 // itself never scrolls, so sliding down can't refresh it.
@@ -719,6 +736,7 @@ $('more').onclick = () => openSheet(true);
 }
 $('grab').onclick = () => openSheet(false);
 sheet.addEventListener('click', (e) => { if (e.target === sheet) openSheet(false); });
+doneSheet.addEventListener('click', (e) => { if (e.target === doneSheet || e.target.classList.contains('grab')) openSheet(false); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape') openSheet(false); });
 $('chips').onclick = async (e) => {
   const b = e.target.closest('button'); if (!b) return;
@@ -727,8 +745,10 @@ $('chips').onclick = async (e) => {
   if (await cmd('sleep', min)) { toast(min ? 'Screen turns off in ' + b.textContent.replace(' m', ' min') : 'Sleep timer off'); openSheet(false); }
 };
 const stopAll = async (screenOff) => { sessionStorage.removeItem('launched'); pending = null; openSheet(false); const ok = await cmd('stop', screenOff ? 1 : 0); st = null; setView(false); poll(); return ok; };
-$('closeKey').onclick = () => { buzz(); toast('Closed on the PC.'); stopAll(false); };
-$('stop').onclick = () => { toast('Stopped. Screen off.'); stopAll(true); };
+$('closeKey').onclick = () => { buzz(); setSheet(doneSheet, true); };
+$('doneKeep').onclick = () => openSheet(false);
+$('doneClose').onclick = () => { toast('Closed on the PC.'); stopAll(false); };
+$('doneOff').onclick = () => { toast('Closed. Screen off.'); stopAll(true); };
 $('back').onclick = async () => { const link = S && S.AppLink; toast('Saving your spot'); if (await stopAll(true) && link) location.href = link; };
 
 // ---- low light: fade everything back after a few idle seconds ----
@@ -743,9 +763,12 @@ wake();
   localStorage.setItem('opens', +(localStorage.getItem('opens') || 0) + 1);
   const fromSetup = document.referrer && new URL(document.referrer).pathname.startsWith('/setup');
   const s = await poll();
-  if (s && s.service === 'web' && s.phase === 'ready') setView(true);
+  if (s && s.service === 'web' && s.phase === 'ready' && s.paired !== false) setView(true);
   if (Q.has('sheet')) openSheet(true);
-  if (Q.has('screen')) setView(true);
+  if (Q.has('screen')) setMode('screen');
+  if (Q.has('mouse')) setMode('mouse');
+  if (Q.has('done')) setSheet(doneSheet, true);
+
   if (Q.has('pad')) setView(false);
   if (Q.has('choose')) { choosing = true; render(); }
   if (!installed && !DEMO && (fromSetup || +(localStorage.getItem('opens') || 0) <= 3)) show($('pin'), true);

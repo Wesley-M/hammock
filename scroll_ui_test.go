@@ -95,7 +95,7 @@ func TestMouseTwoFingerScrollGlides(t *testing.T) {
 	tab := win.tabCtx()
 	time.Sleep(1500 * time.Millisecond)
 	var r struct{ X, Y, W, H float64 }
-	if err := browser.eval(b, "", `(() => { document.getElementById('segMouse').click(); const b = document.getElementById('track').getBoundingClientRect(); return {X: b.left, Y: b.top, W: b.width, H: b.height}; })()`, &r); err != nil || r.H < 100 {
+	if err := browser.eval(b, "", `(() => { setMode('mouse'); const b = document.getElementById('track').getBoundingClientRect(); return {X: b.left, Y: b.top, W: b.width, H: b.height}; })()`, &r); err != nil || r.H < 100 {
 		t.Fatalf("the Mouse pad should be showing: %v %+v", err, r)
 	}
 	touch := func(kind input.DispatchTouchEventType, pts ...*input.TouchPoint) {

@@ -329,7 +329,7 @@ func (h *ExtHub) tabs() ([]TabInfo, error) {
 	err = json.Unmarshal(raw, &r)
 	if err == nil && r.Total > 0 && r.Seen == 0 {
 		// Chrome hides every address until the extension is reloaded with its new permission.
-		return nil, errors.New("Chrome on the PC hasn't let Hammock see its tabs yet. On the PC, open chrome://extensions and press the round arrow on Hammock.")
+		return nil, errors.New("Chrome on the PC needs a restart before it can show its tabs. Quit Chrome there and open it again.")
 	}
 	log.Printf("tabs: %d open, %d with an address, %d listed", r.Total, r.Seen, len(r.Tabs))
 	return r.Tabs, err

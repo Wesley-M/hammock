@@ -15,24 +15,18 @@
     <div><h1>Hammock</h1><p>Tap your phone. Watch on the big screen.</p></div>
   </header>
 
-  {{if .OnPC}}
-  <section class="step qr">
-    <h2>Scan this with your phone</h2>
-    <img src="/qr.png" alt="QR code for this page">
-    <p>It opens Hammock on the phone and lets that phone control this PC. Phone and PC need to be on the same Wi-Fi.</p>
-  </section>
-  {{end}}
+  <p class="tally" id="tally"></p>
 
-  <section class="step">
-    <h2><i>1</i>Add Hammock to Chrome, once</h2>
-    <p>Hammock plays in the PC's own Chrome, which is already signed in to everything. A small extension lets it do that. Nothing to sign in to, nothing to type.</p>
-    <div class="check hide" id="extOK"><i>✓</i><b>Connected</b><span>Chrome on the PC is ready.</span></div>
+  <section class="step" id="s1">
+    <h2><i>1</i>Chrome on the PC</h2>
+    <div id="extDone" class="hide"><p>Connected. Hammock plays in the PC's own Chrome, where you are already signed in to everything.</p></div>
     <div id="extTodo">
+      <p>Hammock plays in the PC's own Chrome, where you are already signed in. A small extension lets it do that. You add it once.</p>
       {{if .OnPC}}
       <ol>
-        <li>Tap <b>Show me</b>. Chrome's extensions page and a folder open.</li>
-        <li>On the extensions page, turn on <b>Developer mode</b> (top right).</li>
-        <li>Drag the highlighted <b>extension</b> folder onto that page.</li>
+        <li>Press <b>Show me</b>. Chrome's extensions page and a folder open.</li>
+        <li>On that page, turn on <b>Developer mode</b> (top right).</li>
+        <li>Drag the highlighted <b>extension</b> folder onto the page.</li>
       </ol>
       <button class="key go" id="extShow">Show me</button>
       <p class="fine" id="extFolder"></p>
@@ -40,16 +34,22 @@
       <p>Do this step at the PC: open <b>{{.Base}}/setup</b> in Chrome there.</p>
       {{end}}
     </div>
-    <div class="hide" id="privBox">
-      <h3 id="privTitle">Private window for web pages</h3>
-      <p id="privText"></p>
-      {{if .OnPC}}<button class="key hide" id="privShow">Show me the switch</button>{{end}}
-    </div>
   </section>
 
-  <section class="step">
-    <h2><i>2</i>Your profile</h2>
-    <p>Type your profile name. Hammock picks it whenever a service asks who's watching. Part of the name is enough.</p>
+  <section class="step{{if .OnPC}} qr{{end}}" id="s2">
+    <h2><i>2</i>Your phone</h2>
+    {{if .OnPC}}
+    <img src="/qr.png" alt="Code to scan with the phone">
+    <p>Point your phone's camera at this. Hammock opens on the phone; press <b>Add to Home screen</b> there. Phone and PC need the same Wi-Fi.</p>
+    {{else}}
+    <p>This phone is connected. Keep Hammock on your Home screen: it is the remote and the place to start things.</p>
+    <a class="key go" href="/">Open Hammock</a>
+    {{end}}
+  </section>
+
+  <section class="step" id="s3">
+    <h2><i>3</i>Who's watching</h2>
+    <p>Type your profile name. Hammock picks it whenever a service asks. Part of the name is enough.</p>
     <div class="field"><label for="profile">Profile name</label><input id="profile" value="{{.Profile}}" autocomplete="off" autocapitalize="off" placeholder="For example: sam"></div>
     <details class="more">
       <summary>A different name on one service</summary>
@@ -60,27 +60,29 @@
     <div class="save"><button class="key go" id="save">Save</button><span id="saved"></span></div>
   </section>
 
-  <section class="step">
-    <h2><i>3</i>Add the Hammock icon</h2>
-    <p>On your phone, open Hammock, then choose <b>⋮</b> and <b>Add to Home screen</b>. That one icon is the remote and the place to start things.</p>
-    <a class="key go" href="/">Open Hammock</a>
+  <h2 class="extras">Extras, if you want them</h2>
+
+  <section class="step hide" id="privBox">
+    <h2><i>+</i>Private web pages</h2>
+    <p id="privText"></p>
+    {{if .OnPC}}<button class="key hide" id="privShow">Show me the switch</button>{{end}}
   </section>
 
-  <section class="step">
-    <h2><i>4</i>YouTube</h2>
+  <details class="step fold">
+    <summary><h2><i>+</i>YouTube</h2></summary>
     <ol>
-      <li>Tap <b>Open on PC</b> below. The monitor shows a code.</li>
+      <li>Press <b>Open on PC</b> below. The monitor shows a code.</li>
       <li>On your phone, go to <b>yt.be/activate</b> and type the code.</li>
       <li>In the YouTube app, tap <b>Cast</b> and pick the PC. If it isn't listed, choose <b>Link with TV code</b>.</li>
     </ol>
     <div class="list"><div class="item"><img src="/static/icons/youtube.png" alt=""><span>YouTube</span><button class="key" data-open="youtube">Open on PC</button></div></div>
     <p>After that: tap YouTube in Hammock, then Cast in the YouTube app. It carries on at the exact second.</p>
-  </section>
+  </details>
 
-  <section class="step">
-    <h2>PC check</h2>
+  <details class="step fold">
+    <summary><h2><i>?</i>Something not working</h2></summary>
     <div class="list" id="checks"><p>Checking…</p></div>
-  </section>
+  </details>
 
   <p class="fine">Hammock {{.Version}} · rules {{.Rules}}</p>
 </main>
@@ -93,26 +95,24 @@ document.querySelectorAll('[data-open]').forEach((b) => b.onclick = async () => 
   const r = await post('/api/launch', { service: b.dataset.open }).catch(() => null);
   toast(r && r.ok ? 'Opening on the PC' : 'Can’t reach the PC');
 });
+// The three steps tick themselves as they get done.
+const mark = (id, done) => { const s = document.getElementById(id); s.classList.toggle('done', done); const i = s.querySelector('h2 i'); i.textContent = done ? '✓' : id.slice(1); return done ? 1 : 0; };
 const extPoll = async () => {
   const j = await fetch('/api/ext', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
   if (!j) return;
-  document.getElementById('extOK').classList.toggle('hide', !j.connected);
+  document.getElementById('extDone').classList.toggle('hide', !j.connected);
   document.getElementById('extTodo').classList.toggle('hide', j.connected);
   const f = document.getElementById('extFolder'); if (f) f.textContent = 'The folder: ' + j.folder;
+  const n = mark('s1', j.connected) + mark('s2', j.phone) + mark('s3', !!document.getElementById('profile').value.trim());
+  document.getElementById('tally').textContent = n === 3 ? 'All set. Open Hammock on your phone.' : n + ' of 3 done';
+  const box = document.getElementById('privBox'); box.classList.toggle('hide', !j.connected);
+  box.classList.toggle('done', !!j.private); box.querySelector('h2 i').textContent = j.private ? '✓' : '+';
+  document.getElementById('privText').textContent = j.private
+    ? 'On. Pages you open from the phone use a private window, so nothing is kept after you close them. Netflix and the others still use the normal window, where you are signed in.'
+    : 'Pages you open from the phone use the normal Chrome window. To keep them private, press the button and switch on “Allow in Incognito”.';
+  const b = document.getElementById('privShow'); if (b) b.classList.toggle('hide', !!j.private);
 };
 extPoll(); setInterval(extPoll, 2000);
-// Web pages opened from the phone can use a private (Incognito) window.
-const privPoll = async () => {
-  const s = await fetch('/api/state', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
-  const e = await fetch('/api/ext', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
-  const box = document.getElementById('privBox'); if (!s || !e || !e.connected) { box.classList.add('hide'); return; }
-  box.classList.remove('hide');
-  document.getElementById('privText').textContent = s.private
-    ? 'On. Pages you open from the phone use a private window, so nothing is kept after you close them. Netflix and the others still use the normal window, where you are signed in.'
-    : 'Off. Pages you open from the phone use the normal Chrome window. To make them private, switch on “Allow in Incognito” for Hammock in Chrome.';
-  const b = document.getElementById('privShow'); if (b) b.classList.toggle('hide', !!s.private);
-};
-privPoll(); setInterval(privPoll, 3000);
 const privShow = document.getElementById('privShow');
 if (privShow) privShow.onclick = async () => { const r = await post('/api/ext/show?private=1', {}).catch(() => null); toast(r && r.ok ? 'Opened on the PC. Switch on “Allow in Incognito”.' : 'Couldn’t open Chrome'); };
 const extShow = document.getElementById('extShow');
