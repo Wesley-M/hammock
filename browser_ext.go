@@ -408,7 +408,10 @@ func startChrome(cfg *Config) error {
 	if exe == "" {
 		return errors.New("Chrome isn't installed on this PC")
 	}
-	cmd := exec.Command(exe, "--autoplay-policy=no-user-gesture-required")
+	// The second switch hides Chrome's "Hammock started debugging this
+	// browser" bar. Chrome only honours it when it is given at start, so
+	// the bar is gone whenever Hammock is the one that opens Chrome.
+	cmd := exec.Command(exe, "--autoplay-policy=no-user-gesture-required", "--silent-debugger-extension-api")
 	if err := cmd.Start(); err != nil {
 		return err
 	}
