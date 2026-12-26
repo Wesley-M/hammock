@@ -35,23 +35,31 @@ type Step struct {
 }
 
 type Service struct {
-	ID                string `json:"id"`
-	Name              string `json:"name"`
-	Color             string `json:"color"`
-	Glyph             string `json:"glyph,omitempty"`   // letters drawn on the icon
-	IconInk           bool   `json:"iconInk,omitempty"` // dark screen, coloured glyph
-	Home              string `json:"home"`
-	AndroidPackage    string `json:"androidPackage,omitempty"`
-	UserAgent         string `json:"userAgent,omitempty"`
-	Seek              string `json:"seek,omitempty"` // video | netflix | keys
-	FullscreenKey     string `json:"fullscreenKey,omitempty"`
-	Cast              bool   `json:"cast,omitempty"`     // playback is started from the phone app (YouTube)
-	NoSettle          bool   `json:"noSettle,omitempty"` // skip the wait for the phone's position save
-	Steps             []Step `json:"steps"`
-	ResumeText        string `json:"resumeText,omitempty"`
-	SkipText          string `json:"skipText,omitempty"`
-	NextText          string `json:"nextText,omitempty"`
-	StillWatchingText string `json:"stillWatchingText,omitempty"`
+	ID                string      `json:"id"`
+	Name              string      `json:"name"`
+	Color             string      `json:"color"`
+	Glyph             string      `json:"glyph,omitempty"` // letter drawn on the icon
+	Icon              *IconColors `json:"icon,omitempty"`
+	Home              string      `json:"home"`
+	Domains           []string    `json:"domains,omitempty"` // sites whose sign-in is copied from Chrome
+	AndroidPackage    string      `json:"androidPackage,omitempty"`
+	UserAgent         string      `json:"userAgent,omitempty"`
+	Seek              string      `json:"seek,omitempty"` // video | netflix | keys
+	FullscreenKey     string      `json:"fullscreenKey,omitempty"`
+	Cast              bool        `json:"cast,omitempty"`     // playback is started from the phone app (YouTube)
+	NoSettle          bool        `json:"noSettle,omitempty"` // skip the wait for the phone's position save
+	Steps             []Step      `json:"steps"`
+	ResumeText        string      `json:"resumeText,omitempty"`
+	SkipText          string      `json:"skipText,omitempty"`
+	NextText          string      `json:"nextText,omitempty"`
+	StillWatchingText string      `json:"stillWatchingText,omitempty"`
+}
+
+// IconColors are the home-screen icon's field, letter and line colours.
+type IconColors struct {
+	Bg   string `json:"bg"`
+	Ink  string `json:"ink"`
+	Line string `json:"line"`
 }
 
 type Rules struct {

@@ -193,6 +193,12 @@
     return best ? center(best) : none();
   };
 
+  // Is this a sign-in page? Used to explain why nothing started playing.
+  h.login = () => {
+    const ok = (e) => visible(e) && !e.disabled;
+    return h.all('input[type=password],input[type=email],input[autocomplete~=username],input[name*=userLogin i]').some(ok);
+  };
+
   h.css = (sel) => {
     const el = h.all(sel).find(visible);
     return el ? center(el) : none();

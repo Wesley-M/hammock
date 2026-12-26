@@ -36,7 +36,7 @@ If Windows asks whether to allow Hammock on the network, allow it (the installer
 
 Open the setup page (`http://<pc-ip>:7878/setup`, or scan the QR code) and follow its three steps:
 
-1. **Sign in on the PC, once per service.** "Open on PC" opens each service in Hammock's Chrome window; sign in with the PC's keyboard.
+1. **Sign in, once.** Hammock's Chrome window starts signed out. "Copy my sign-ins from Chrome" copies the sessions the PC's everyday Chrome already has, for the supported services only, so there are no passwords or verification codes to type. Close Chrome on the PC first if it reports that Chrome is busy. For a service Chrome isn't signed in to, "Open on PC" opens it so you can sign in with the PC's keyboard.
 2. **Add the icons.** Open each "→ PC" page and choose Chrome's ⋮ → Add to Home screen.
 3. **Pair YouTube.** Sign the TV screen in with the code it shows, then cast from the YouTube app.
 
@@ -78,12 +78,14 @@ To work on the remote's design without a PC or a show playing, open `/r/netflix?
 | `web/inject.js` | Helpers that run inside the streaming page |
 | `services.json`, `rules.go` | Per-service rules and their loading |
 | `server.go`, `web/` | HTTP API, remote and setup pages |
+| `import.go` | Copying sign-ins from the everyday Chrome profile |
+| `web/hammock.css`, `web/line.js` | The design system and the hanging line |
 | `platform_windows.go` | Monitor wake/off, volume, autostart, firewall, doctor |
 | `chrome_test.go` | Fake streaming site and end-to-end tests |
 
 ## What has and hasn't been tested
 
-- **Tested in a real Chrome**: finding a lazily loaded "Continue Watching" rail, resuming, pause, seek, skip intro, a details-page Resume button, a player inside a cross-site iframe, and error reporting. YouTube's TV interface loads in the agent's Chrome.
+- **Tested in a real Chrome**: copying a sign-in from one Chrome profile into Hammock's, picking a profile, finding a lazily loaded "Continue Watching" rail, resuming, pause, seek, skip intro, a details-page Resume button, a player inside a cross-site iframe, and error reporting. YouTube's TV interface loads in the agent's Chrome.
 - **Not yet tested on Windows**: the installer, autostart, firewall rule, monitor wake/off, volume keys and doctor. They were written on a Mac and only compiled for Windows.
 - **Not yet tested with real accounts**: the rules for Netflix, HBO Max, Disney+ and Crunchyroll. They use the sites' visible text ("Continue Watching" / "Continuar assistindo"), so expect to adjust `services.json` on first use.
 
@@ -91,4 +93,5 @@ To work on the remote's design without a PC or a show playing, open `/r/netflix?
 
 - Anyone on your Wi-Fi can open the remote. It can only open the listed services and control playback.
 - Netflix limits resolution in Chrome. Set `"chromePath"` in `%LocalAppData%\Hammock\config.json` to Edge's `msedge.exe` for higher resolution.
-- The interface uses the Manrope typeface (SIL Open Font License, see `web/fonts/OFL.txt`).
+- Copying sign-ins replaces Hammock's Chrome profile, so do it before pairing YouTube. A service may treat the copy as a second device and sign one of the two out; if that happens, sign in to it in Hammock's window instead.
+- The typefaces are Instrument Serif, Geist and Geist Mono (SIL Open Font License, see `web/fonts/README.txt`).

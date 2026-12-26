@@ -5,74 +5,100 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hammock setup</title>
 <link rel="icon" sizes="512x512" href="/static/icons/hammock.png">
-<meta name="theme-color" content="#0b0d12">
+<meta name="theme-color" content="#0d0c0a">
 <link rel="stylesheet" href="/static/hammock.css">
 </head>
 <body>
 <main class="setup">
-  <header class="brand">
-    <img src="/static/icons/hammock.png" alt="">
-    <div><h1>Hammock</h1><p>One tap on your phone, and the PC picks up what you were watching.</p></div>
+  <header>
+    <h1>Hammock</h1>
+    <div class="line" id="line" data-sag="20"><svg aria-hidden="true"><path class="rest"/><path class="done"/><circle class="post a" r="3"/><circle class="post b" r="3"/><circle class="bead" r="7"/></svg></div>
+    <p>One tap on your phone, and the big screen picks up where you stopped.</p>
   </header>
 
   {{if .OnPC}}
-  <section class="panel qr">
-    <h2 style="justify-content:center">Scan this with your phone</h2>
-    <p style="margin-inline:auto">The phone needs to be on the same Wi-Fi as this PC.</p>
-    <img src="/qr.png" alt="QR code for the setup page">
-    <code>{{.Base}}/setup</code>
+  <section class="qr">
+    <img src="/qr.png" alt="QR code for this page">
+    <div>
+      <h2>Carry on from your phone</h2>
+      <p>Scan this with the phone's camera. It needs to be on the same Wi-Fi as this PC.</p>
+      <code>{{.Base}}/setup</code>
+    </div>
   </section>
   {{end}}
 
-  <section class="panel">
-    <h2><i>1</i>Sign in on the PC, once</h2>
-    <p>Hammock keeps its own Chrome window, so each service needs one sign-in there. Open each one, sign in with the PC's keyboard and tick “remember me”.</p>
-    <div class="rows">
-      {{range .All}}<div class="rowi"><img src="/static/icons/{{.ID}}.png" alt=""><span>{{.Name}}</span><button class="key" data-open="{{.ID}}">Open on PC</button></div>{{end}}
+  <section class="step">
+    <i>1</i>
+    <div>
+      <h2>Sign in, once</h2>
+      <p>Hammock keeps its own Chrome window, which starts signed out. Skip the passwords and codes: copy the sign-ins this PC's Chrome already has. Only these services are copied, and nothing leaves the PC.</p>
+      <div class="import">
+        <button class="cta" id="impBtn">Copy my sign-ins from Chrome</button>
+        <select id="impProfile" class="hide" aria-label="Chrome profile"></select>
+      </div>
+      <div class="list hide" id="impOut"></div>
+      <p>Not signed in there either? Open the service and sign in with the PC's keyboard.</p>
+      <div class="list">
+        {{range .All}}<div class="item"><img src="/static/icons/{{.ID}}.png" alt=""><span>{{.Name}}</span><button class="act" data-open="{{.ID}}">Open on PC</button></div>{{end}}
+      </div>
     </div>
   </section>
 
-  <section class="panel">
-    <h2><i>2</i>Put the icons on your phone</h2>
-    <p>On your phone, open each one and choose <b>⋮ → Add to Home screen</b> in Chrome. Opening them from this page starts nothing on the PC.</p>
-    <div class="rows">
-      {{range .All}}<div class="rowi"><img src="/static/icons/{{.ID}}.png" alt=""><span>{{.Name}} → PC</span><a class="key btn" href="/r/{{.ID}}">Open</a></div>{{end}}
+  <section class="step">
+    <i>2</i>
+    <div>
+      <h2>Say who's watching</h2>
+      <p>Most services ask for a profile first. Type yours and Hammock picks it. Part of the name is enough: <b>sam</b> matches “Sam” and “Samira K.”</p>
+      <div class="field"><label class="label" for="profile">Profile name</label><input id="profile" value="{{.Profile}}" autocomplete="off" autocapitalize="off"></div>
+      <details class="fold">
+        <summary><span class="label">A different name on one service</span><svg viewBox="0 0 24 24" width="16" height="16"><path d="m6 9 6 6 6-6"/></svg></summary>
+        {{range .All}}{{if not .Cast}}
+        <div class="field"><label class="label" for="p-{{.ID}}">{{.Name}}</label><input id="p-{{.ID}}" data-profile="{{.ID}}" value="{{index $.Profiles .ID}}" autocomplete="off" autocapitalize="off"></div>
+        {{end}}{{end}}
+      </details>
+      <div class="save"><button class="cta" id="save">Save</button><span id="saved"></span></div>
     </div>
   </section>
 
-  <section class="panel">
-    <h2><i>3</i>Pair the YouTube app, once</h2>
-    <ol>
-      <li>Tap <b>Open on PC</b> next to YouTube above. YouTube's TV screen appears on the monitor with a sign-in code.</li>
-      <li>On your phone, open <b>yt.be/activate</b> and type that code. Your watch history setting stays as it is.</li>
-      <li>In the YouTube app, tap <b>Cast</b>. If the PC isn't listed, choose <b>Link with TV code</b> and use the code from <b>Settings → Link with TV code</b> on the monitor. The arrows on the YouTube → PC remote move around that screen.</li>
-    </ol>
-    <p style="margin-top:10px">From then on: tap the YouTube → PC icon, then Cast in the YouTube app. It carries on at the exact second.</p>
+  <section class="step">
+    <i>3</i>
+    <div>
+      <h2>Put the icons on your phone</h2>
+      <p>On your phone, open each one and choose <b>⋮ → Add to Home screen</b> in Chrome. Opening them from this page starts nothing on the PC.</p>
+      <div class="list">
+        {{range .All}}<div class="item"><img src="/static/icons/{{.ID}}.png" alt=""><span>{{.Name}}</span><a class="act" href="/r/{{.ID}}">Open</a></div>{{end}}
+      </div>
+    </div>
   </section>
 
-  <section class="panel">
-    <h2>Your profile</h2>
-    <p>Most services ask “Who's watching?” first. Type your profile's name and Hammock picks it. Part of the name is enough: <b>sam</b> matches “Sam” and “Samira K.”</p>
-    <div class="field"><label for="profile">Profile name</label><input id="profile" value="{{.Profile}}" autocomplete="off" autocapitalize="off"></div>
-    <details class="fold" style="margin-top:14px">
-      <summary>A different name on one service <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
-      {{range .All}}{{if not .Cast}}
-      <div class="field"><label for="p-{{.ID}}">{{.Name}}</label><input id="p-{{.ID}}" data-profile="{{.ID}}" value="{{index $.Profiles .ID}}" autocomplete="off" autocapitalize="off"></div>
-      {{end}}{{end}}
-    </details>
-    <div class="save"><button class="cta" id="save">Save</button><span id="saved"></span></div>
+  <section class="step">
+    <i>4</i>
+    <div>
+      <h2>Pair the YouTube app</h2>
+      <ol>
+        <li>Tap <b>Open on PC</b> next to YouTube in step 1. YouTube's TV screen appears on the monitor with a sign-in code.</li>
+        <li>On your phone, open <b>yt.be/activate</b> and type that code. Your watch history setting stays as it is.</li>
+        <li>In the YouTube app, tap <b>Cast</b>. If the PC isn't listed, choose <b>Link with TV code</b> and use the code from <b>Settings → Link with TV code</b> on the monitor. The arrows on the YouTube remote move around that screen.</li>
+      </ol>
+      <p>From then on: tap the YouTube icon, then Cast in the YouTube app. It carries on at the exact second.</p>
+    </div>
   </section>
 
-  <section class="panel">
-    <h2>PC check</h2>
-    <div class="rows" id="checks"><p>Checking…</p></div>
+  <section class="step">
+    <i></i>
+    <div>
+      <h2>PC check</h2>
+      <div class="list" id="checks"><p>Checking…</p></div>
+    </div>
   </section>
 
   <p class="fine">Hammock {{.Version}} · rules {{.Rules}}</p>
 </main>
 <div class="toast" id="toast" role="status"></div>
 
+<script src="/static/line.js"></script>
 <script>
+const drawLine = () => hang(document.getElementById('line'), 0.5, false); drawLine(); addEventListener('resize', drawLine);
 const post = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hammock': '1' }, body: JSON.stringify(body) });
 let toastT; const toast = (msg) => { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); };
 document.querySelectorAll('[data-open]').forEach((b) => b.onclick = async () => {
@@ -84,6 +110,32 @@ document.getElementById('save').onclick = async () => {
   document.querySelectorAll('[data-profile]').forEach((i) => profiles[i.dataset.profile] = i.value.trim());
   const r = await post('/api/config', { profile: document.getElementById('profile').value.trim(), profiles }).catch(() => null);
   document.getElementById('saved').textContent = r && r.ok ? 'Saved' : 'Couldn’t save';
+};
+const imp = { btn: document.getElementById('impBtn'), sel: document.getElementById('impProfile'), out: document.getElementById('impOut') };
+fetch('/api/import').then((r) => r.json()).then((j) => {
+  if (!j.profiles.length) { imp.btn.disabled = true; imp.btn.textContent = 'No Chrome sign-ins found on this PC'; return; }
+  for (const p of j.profiles) { const o = new Option('Chrome profile: ' + p.name, p.dir); o.selected = p.dir === j.lastUsed; imp.sel.add(o); }
+  imp.sel.classList.toggle('hide', j.profiles.length < 2);
+}).catch(() => {});
+imp.btn.onclick = async () => {
+  imp.btn.disabled = true; const label = imp.btn.textContent; imp.btn.textContent = 'Copying…';
+  const r = await post('/api/import', { profile: imp.sel.value }).catch(() => null);
+  const j = r ? await r.json().catch(() => ({})) : {};
+  imp.btn.disabled = false; imp.btn.textContent = label;
+  imp.out.textContent = ''; imp.out.classList.remove('hide');
+  const row = (ok, name, text) => {
+    const d = document.createElement('div'); d.className = 'check' + (ok ? '' : ' bad');
+    const m = document.createElement('i'); m.textContent = ok ? '✓' : '!';
+    const b = document.createElement('b'); b.textContent = name;
+    const s = document.createElement('span'); s.textContent = text;
+    d.append(m, b, s); imp.out.append(d);
+  };
+  if (!r || !r.ok) { row(false, 'Nothing was copied', j.error || 'Can’t reach the PC.'); return; }
+  for (const s of j.services) {
+    const found = s.cookies + s.stored > 0;
+    row(found, s.name, found ? 'Sign-in copied. Tap its icon to check.' : 'Chrome isn’t signed in to this one. Sign in below.');
+  }
+  if (j.note) row(false, 'Note', j.note);
 };
 fetch('/api/doctor').then((r) => r.json()).then((cs) => {
   const box = document.getElementById('checks'); box.textContent = '';

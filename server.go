@@ -23,6 +23,8 @@ type Server struct {
 	cfg   *Config
 	rules *RuleStore
 	ctl   Controller
+	// importFn copies sign-ins from the everyday Chrome; nil in tests.
+	importFn func(profile string) (ImportResult, error)
 }
 
 func (s *Server) Handler() http.Handler {
@@ -39,6 +41,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/launch", s.launch)
 	mux.HandleFunc("POST /api/cmd", s.cmd)
 	mux.HandleFunc("POST /api/config", s.saveConfig)
+	mux.HandleFunc("GET /api/import", s.importInfo)
+	mux.HandleFunc("POST /api/import", s.importRun)
 	return mux
 }
 
@@ -199,6 +203,33 @@ func (s *Server) saveConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+func (s *Server) importInfo(w http.ResponseWriter, r *http.Request) {
+	profiles, last := listSourceProfiles(sourceDataDir(s.cfg))
+	if profiles == nil {
+		profiles = []SourceProfile{}
+	}
+	writeJSON(w, 200, map[string]any{"profiles": profiles, "lastUsed": last})
+}
+
+func (s *Server) importRun(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Profile string `json:"profile"`
+	}
+	if !guard(w, r, &req) {
+		return
+	}
+	if s.importFn == nil {
+		fail(w, http.StatusNotImplemented, "import isn't available")
+		return
+	}
+	res, err := s.importFn(req.Profile)
+	if err != nil {
+		fail(w, http.StatusConflict, err.Error())
+		return
+	}
+	writeJSON(w, 200, res)
 }
 
 func (s *Server) doctor(w http.ResponseWriter, r *http.Request) {

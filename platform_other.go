@@ -5,7 +5,9 @@ package main
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 // Non-Windows builds exist for development: everything about Chrome works
@@ -40,6 +42,20 @@ func chromeCandidates() []string {
 		}
 	}
 	return out
+}
+
+func browserDataDir(exe string) string {
+	home, _ := os.UserHomeDir()
+	if runtime.GOOS == "darwin" {
+		if strings.Contains(exe, "Chromium") {
+			return filepath.Join(home, "Library", "Application Support", "Chromium")
+		}
+		return filepath.Join(home, "Library", "Application Support", "Google", "Chrome")
+	}
+	if strings.Contains(exe, "chromium") {
+		return filepath.Join(home, ".config", "chromium")
+	}
+	return filepath.Join(home, ".config", "google-chrome")
 }
 
 func openURL(url string) {

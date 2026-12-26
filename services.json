@@ -1,13 +1,20 @@
 {
-  "version": 1,
+  "version": 3,
   "services": [
     {
       "id": "netflix",
-      "glyph": "N",
-      "iconInk": true,
       "name": "Netflix",
       "color": "#E50914",
+      "glyph": "N",
+      "icon": {
+        "bg": "#100f0d",
+        "ink": "#e50914",
+        "line": "#ece6da"
+      },
       "home": "https://www.netflix.com/browse",
+      "domains": [
+        "netflix.com"
+      ],
       "androidPackage": "com.netflix.mediaclient",
       "seek": "netflix",
       "steps": [
@@ -26,10 +33,19 @@
     },
     {
       "id": "hbo",
-      "glyph": "HBO",
       "name": "HBO Max",
       "color": "#5B2E91",
+      "glyph": "H",
+      "icon": {
+        "bg": "#4a2a82",
+        "ink": "#ece6da",
+        "line": "#ece6da"
+      },
       "home": "https://play.hbomax.com/",
+      "domains": [
+        "hbomax.com",
+        "max.com"
+      ],
       "androidPackage": "com.wbd.stream",
       "seek": "video",
       "steps": [
@@ -46,10 +62,19 @@
     },
     {
       "id": "disney",
-      "glyph": "D+",
       "name": "Disney+",
       "color": "#0E47A1",
+      "glyph": "D",
+      "icon": {
+        "bg": "#0f3d8c",
+        "ink": "#ece6da",
+        "line": "#ece6da"
+      },
       "home": "https://www.disneyplus.com/home",
+      "domains": [
+        "disneyplus.com",
+        "bamgrid.com"
+      ],
       "androidPackage": "com.disney.disneyplus",
       "seek": "video",
       "steps": [
@@ -66,10 +91,18 @@
     },
     {
       "id": "crunchyroll",
-      "glyph": "C",
       "name": "Crunchyroll",
       "color": "#F47521",
+      "glyph": "C",
+      "icon": {
+        "bg": "#f47521",
+        "ink": "#14110d",
+        "line": "#14110d"
+      },
       "home": "https://www.crunchyroll.com/",
+      "domains": [
+        "crunchyroll.com"
+      ],
       "androidPackage": "com.crunchyroll.crunchyroid",
       "seek": "video",
       "fullscreenKey": "f",
@@ -89,9 +122,14 @@
     },
     {
       "id": "youtube",
-      "glyph": "Y",
       "name": "YouTube",
       "color": "#CC0000",
+      "glyph": "Y",
+      "icon": {
+        "bg": "#ece6da",
+        "ink": "#d6200f",
+        "line": "#14110d"
+      },
       "home": "https://www.youtube.com/tv",
       "androidPackage": "com.google.android.youtube",
       "userAgent": "Mozilla/5.0 (PS4; Leanback Shell) Gecko/20100101 Firefox/65.0 LeanbackShell/01.00.01.75 Sony PS4/ (PS4, , no, CH)",
