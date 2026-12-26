@@ -447,28 +447,39 @@ pad.addEventListener('pointercancel', endGesture);
 // Scrolling with weight: it follows the finger, and when the finger lets go
 // it keeps gliding and slows down, like a phone's own scrolling.
 function scroller(sendFn) {
-  let owed = 0, busy = false, vel = 0, lastAt = 0, raf = 0;
+  let owed = 0, busy = false, vel = 0, carry = 0, lastAt = 0, raf = 0;
   const pump = async () => {
     if (busy) return; busy = true;
     while (Math.abs(owed) >= 1) { const d = owed; owed = 0; await sendFn(d); }
     busy = false;
   };
+  // Acceleration: a slow slide moves the page one for one, a quick one
+  // moves it up to four times as far.
+  const gain = (speed) => 1 + Math.min(3, Math.pow(speed / 0.9, 1.5));
   const glide = (prev) => {
     raf = requestAnimationFrame((now) => {
       const dt = Math.min(40, now - prev);
-      vel *= Math.pow(0.996, dt);              // friction
-      if (Math.abs(vel) < 0.04) { vel = 0; return; }
+      vel *= Math.pow(0.9978, dt);             // friction: a strong flick runs for about two seconds
+      if (Math.abs(vel) < 0.03) { vel = 0; return; }
       owed += vel * dt; pump(); glide(now);
     });
   };
   return {
-    touch() { cancelAnimationFrame(raf); vel = 0; lastAt = performance.now(); },
+    // Touching again stops the glide but remembers it, so flick after flick builds speed.
+    touch() { cancelAnimationFrame(raf); carry = vel; vel = 0; lastAt = performance.now(); },
     add(d) {
       const now = performance.now(), dt = Math.max(1, now - lastAt); lastAt = now;
-      vel = vel * 0.7 + (d / dt) * 0.3;         // px per ms, smoothed
+      d *= gain(Math.abs(d) / dt);
+      vel = vel * 0.6 + (d / dt) * 0.4;         // px per ms, smoothed
       owed += d; pump();
     },
-    release() { if (performance.now() - lastAt > 90) vel = 0; if (Math.abs(vel) > 0.25) glide(performance.now()); else vel = 0; },
+    release() {
+      if (performance.now() - lastAt > 80) vel = 0;        // the finger had stopped: no glide
+      if (vel && carry && Math.sign(vel) === Math.sign(carry)) vel += carry * 0.7;
+      carry = 0;
+      vel = Math.max(-9, Math.min(9, vel));
+      if (Math.abs(vel) > 0.15) glide(performance.now()); else vel = 0;
+    },
   };
 }
 
