@@ -6,6 +6,7 @@ import (
 	"embed"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"io/fs"
@@ -45,6 +46,9 @@ type Server struct {
 	extDir string
 	// secure is the https side, when a certificate is available.
 	secure *secureSite
+	// tabsFn lists the PC's open tabs and adoptFn takes one over; nil in tests.
+	tabsFn  func() ([]TabInfo, error)
+	adoptFn func(tab int) error
 	// openFn opens any web page and shotFn pictures it; nil in tests.
 	openFn func(typed string) error
 	shotFn func() ([]byte, error)
@@ -72,6 +76,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/screen", s.screen)
 	mux.HandleFunc("GET /api/screen.png", s.screen)
 	mux.HandleFunc("POST /api/open", s.open)
+	mux.HandleFunc("GET /api/tabs", s.tabs)
+	mux.HandleFunc("POST /api/adopt", s.adopt)
 	mux.HandleFunc("GET /api/view", s.view)
 	mux.HandleFunc("GET /manifest.json", s.appManifest)
 	mux.HandleFunc("GET /sw.js", s.worker)
@@ -221,6 +227,52 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.openFn(req.URL); err != nil {
 		fail(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// tabs lists what is open in the PC's Chrome, for paired phones only.
+func (s *Server) tabs(w http.ResponseWriter, r *http.Request) {
+	if !s.paired(r) {
+		fail(w, http.StatusUnauthorized, needPairing)
+		return
+	}
+	if s.tabsFn == nil {
+		writeJSON(w, 200, []TabInfo{})
+		return
+	}
+	list, err := s.tabsFn()
+	if err != nil && strings.Contains(err.Error(), "unknown op") {
+		err = errors.New("The Hammock extension on the PC is an older copy. Restart Chrome there once.")
+	}
+	if err != nil {
+		fail(w, 503, err.Error())
+		return
+	}
+	if list == nil {
+		list = []TabInfo{}
+	}
+	writeJSON(w, 200, list)
+}
+
+func (s *Server) adopt(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Tab int `json:"tab"`
+	}
+	if !guard(w, r, &req) {
+		return
+	}
+	if !s.paired(r) {
+		fail(w, http.StatusUnauthorized, needPairing)
+		return
+	}
+	if s.adoptFn == nil {
+		fail(w, 503, "Not available")
+		return
+	}
+	if err := s.adoptFn(req.Tab); err != nil {
+		fail(w, http.StatusConflict, err.Error())
 		return
 	}
 	writeJSON(w, 200, map[string]bool{"ok": true})

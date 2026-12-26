@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"embed"
 	"encoding/base64"
 	"encoding/hex"
@@ -50,6 +51,7 @@ func writeExtension(cfg *Config) (string, error) {
 		}
 		if e.Name() == "sw.js" {
 			b = []byte(strings.Replace(string(b), "const PORT = 7878;", "const PORT = "+strconv.Itoa(cfg.Port)+";", 1))
+			b = []byte(strings.Replace(string(b), `const VERSION = "dev";`, `const VERSION = "`+extVersion+`";`, 1))
 		}
 		if old, err := os.ReadFile(filepath.Join(dir, e.Name())); err == nil && string(old) == string(b) {
 			continue
@@ -61,6 +63,18 @@ func writeExtension(cfg *Config) (string, error) {
 	return dir, nil
 }
 
+// extVersion changes with the extension's files; the extension reloads
+// itself when the copy on disk is newer than the one running.
+var extVersion = func() string {
+	h := sha256.New()
+	entries, _ := extensionFS.ReadDir("extension")
+	for _, e := range entries {
+		b, _ := extensionFS.ReadFile("extension/" + e.Name())
+		h.Write(b)
+	}
+	return hex.EncodeToString(h.Sum(nil))[:12]
+}()
+
 type extCmd struct {
 	ID         int    `json:"id"`
 	Op         string `json:"op"` // open | close | cdp
@@ -68,6 +82,7 @@ type extCmd struct {
 	Params     any    `json:"params,omitempty"`
 	Session    string `json:"session,omitempty"`
 	Fullscreen bool   `json:"fullscreen,omitempty"`
+	Tab        int    `json:"tab,omitempty"`
 }
 
 type extReply struct {
@@ -95,6 +110,8 @@ type ExtHub struct {
 	polls    int
 	lastPoll time.Time
 	onEvent  func(extEvent)
+	// onConnect runs when the extension shows up after being away.
+	onConnect func()
 }
 
 func newExtHub(dataDir string) *ExtHub {
@@ -176,8 +193,13 @@ func (h *ExtHub) poll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.mu.Lock()
+	back := h.polls == 0 && time.Since(h.lastPoll) > 4*time.Second
 	h.polls++
+	onConnect := h.onConnect
 	h.mu.Unlock()
+	if back && onConnect != nil {
+		go onConnect()
+	}
 	defer func() {
 		h.mu.Lock()
 		h.polls--
@@ -191,13 +213,13 @@ func (h *ExtHub) poll(w http.ResponseWriter, r *http.Request) {
 		h.queue = nil
 		h.mu.Unlock()
 		if len(cmds) > 0 {
-			writeJSON(w, 200, map[string]any{"token": h.token, "cmds": cmds})
+			writeJSON(w, 200, map[string]any{"token": h.token, "ext": extVersion, "cmds": cmds})
 			return
 		}
 		select {
 		case <-h.wake:
 		case <-deadline:
-			writeJSON(w, 200, map[string]any{"token": h.token, "cmds": []extCmd{}})
+			writeJSON(w, 200, map[string]any{"token": h.token, "ext": extVersion, "cmds": []extCmd{}})
 			return
 		case <-r.Context().Done():
 			return
@@ -249,11 +271,70 @@ type extBrowser struct {
 	sessions map[frame]bool
 }
 
+// Alive says whether the window is still there. A gap in the connection is
+// not a closed window: only Chrome saying so ends it.
 func (b *extBrowser) Alive() bool {
 	b.mu.Lock()
-	open := b.open
+	defer b.mu.Unlock()
+	return b.open && b.hub.away() < 2*time.Minute // Chrome itself has gone
+}
+
+// away is how long the extension has been silent.
+func (h *ExtHub) away() time.Duration {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.polls > 0 {
+		return 0
+	}
+	return time.Since(h.lastPoll)
+}
+
+// TabInfo is a page open in the PC's Chrome.
+type TabInfo struct {
+	ID      int    `json:"id"`
+	Title   string `json:"title"`
+	URL     string `json:"url"`
+	Icon    string `json:"icon"`
+	Active  bool   `json:"active"`
+	Audible bool   `json:"audible"`
+}
+
+func (h *ExtHub) tabs() ([]TabInfo, error) {
+	raw, err := h.call(8*time.Second, extCmd{Op: "tabs"})
+	if err != nil {
+		return nil, err
+	}
+	var r struct {
+		Tabs []TabInfo `json:"tabs"`
+	}
+	err = json.Unmarshal(raw, &r)
+	return r.Tabs, err
+}
+
+// attachTo makes this browser stand for a tab that is already open: one the
+// user picked (adopt), or the one Hammock had before the agent restarted.
+func (b *extBrowser) attachTo(c extCmd) (title, url string, open bool, err error) {
+	raw, err := b.hub.call(10*time.Second, c)
+	if err != nil {
+		return "", "", false, err
+	}
+	var r struct {
+		Open  *bool  `json:"open"`
+		Title string `json:"title"`
+		URL   string `json:"url"`
+	}
+	_ = json.Unmarshal(raw, &r)
+	if r.Open != nil && !*r.Open {
+		return "", "", false, nil
+	}
+	b.mu.Lock()
+	b.open, b.sessions = true, map[frame]bool{}
 	b.mu.Unlock()
-	return open && b.hub.Connected()
+	b.hub.mu.Lock()
+	b.hub.onEvent = b.event
+	b.hub.mu.Unlock()
+	_ = b.cdp("", "Target.setAutoAttach", map[string]any{"autoAttach": true, "waitForDebuggerOnStart": false, "flatten": true}, nil)
+	return r.Title, r.URL, true, nil
 }
 
 func (b *extBrowser) event(ev extEvent) {

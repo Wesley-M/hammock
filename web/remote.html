@@ -22,6 +22,7 @@
       <button id="segView" role="tab">Screen</button>
       <button id="segMouse" role="tab">Mouse</button>
     </div>
+    <button class="x hide" id="closeKey" aria-label="Close this on the PC"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   </header>
 
   <section class="pin hide" id="pin">
@@ -32,6 +33,7 @@
 
   <!-- nothing on the PC: choose what to start -->
   <section class="start hide" id="start">
+    <button class="key hide" id="backKey">Back to the remote</button>
     <h1>What do you want on the big screen?</h1>
     <div class="rows" id="rows"></div>
     <form class="web" id="webForm">
@@ -39,6 +41,10 @@
       <div><input id="webInput" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="Address or search"><button class="key go" type="submit">Open</button></div>
       <p class="fine hide" id="webLocked"></p>
     </form>
+    <div class="pick hide" id="tabsBox">
+      <label>Or take over a tab that's open on the PC</label>
+      <div class="rows" id="tabRows"></div>
+    </div>
   </section>
 
   <section class="now hide" id="now">
@@ -140,7 +146,7 @@
     </div>
     <h2>Put something else on</h2>
     <nav class="services" id="services"></nav>
-    <button class="key" id="sheetWeb">Open a web page</button>
+    <button class="key" id="sheetWeb">Open a web page or a tab</button>
     <a class="link" href="/setup">Setup</a>
   </div>
 </div>
@@ -187,7 +193,8 @@ const send = (name, arg, key, more) => post('/api/cmd', { cmd: name, arg: arg ||
 const cmd = (name, arg, key) => send(name, arg, key).then((ok) => { if (ok) setTimeout(poll, 90); return ok; });
 // Starting something shows "opening" at once instead of waiting for the PC.
 let pending = null;
-const starting = (svc) => { pending = { svc, until: Date.now() + 2500 }; setView(svc.id === 'web'); render(); };
+let choosing = false;                  // picking something else while the PC keeps playing
+const starting = (svc) => { choosing = false; pending = { svc, until: Date.now() + 2500 }; setView(svc.id === 'web'); render(); };
 const launch = (id) => { const svc = byId(id); if (!svc) return; buzz(); sessionStorage.setItem('launched', id); starting(svc); return post('/api/launch', { service: id }).then(poll); };
 const openWeb = async (typed) => {
   typed = (typed || '').trim(); if (!typed) return;
@@ -204,7 +211,7 @@ const busyText = (S, phase) => ({
   finding: ['Finding your show', 'Looking for Continue Watching.'],
   starting: ['Starting', 'Almost there.'],
 }[phase]);
-let build = '';
+let build = '', lastKey = '';
 let st = null, S = null, v = null, live = false, canRetry = false, dragging = false, reached = true, optimistic = 0;
 let viewOn = false;                    // showing the PC's screen instead of the pad
 let mouseOn = false;                   // or a trackpad for the pointer on the PC
@@ -236,7 +243,10 @@ function render() {
     if (caughtUp || Date.now() > pending.until) pending = null;
     else { S = pending.svc; phase = 'opening'; }
   }
-  if (!S) phase = 'idle';
+  if (S && S.id === 'web' && st && st.service === 'web' && st.serviceName) S = { ...WEB, name: st.serviceName };
+  if (!S) { phase = 'idle'; choosing = false; }
+  const real = phase;
+  if (choosing && !pending) phase = 'idle';
   v = S && !pending && st.video && st.video.has ? st.video : null;
   show($('link'), !reached);
   $('headIcon').src = '/static/icons/' + (S && S.id !== 'web' ? S.id : 'hammock') + '.png';
@@ -248,8 +258,11 @@ function render() {
   const busy = ORDER.includes(phase), idle = phase === 'idle', err = phase === 'error';
   const paired = !st || st.paired !== false;
   const screen = live && (viewOn || mouseOn);
-  show($('start'), idle); show($('setupLink'), idle);
-  show($('seg'), live || err);
+  show($('start'), idle); show($('setupLink'), idle && !choosing);
+  show($('backKey'), choosing);
+  if (idle) loadTabs();
+  show($('seg'), live || err); show($('closeKey'), real !== 'idle' && !choosing);
+  $('headName').classList.toggle('hide', live || err);
   const other = viewOn || mouseOn, paired0 = !st || st.paired !== false;
   $('segPad').classList.toggle('on', !other); $('segView').classList.toggle('on', viewOn); $('segMouse').classList.toggle('on', mouseOn);
   show($('pad'), !idle && !(other && (live || err)));
@@ -318,7 +331,15 @@ function render() {
 
 async function poll() {
   if (DEMO) { st = demoState(); reached = true; render(); return st; }
-  try { const r = await fetch('/api/state', { cache: 'no-store' }); st = await r.json(); reached = true; } catch (e) { reached = false; }
+  try {
+    const r = await fetch('/api/state', { cache: 'no-store' }); st = await r.json(); reached = true;
+    const key = st.service + '|' + st.phase;
+    if (key !== lastKey) { lastKey = key; try { localStorage.setItem('last', JSON.stringify({ ...st, video: null })); } catch (e) {} }
+  } catch (e) {
+    // Can't reach the PC right now: keep showing the remote for what was on.
+    reached = false;
+    if (!st) { try { st = JSON.parse(localStorage.getItem('last')); } catch (e2) {} }
+  }
   // The PC has a newer version of this app: load it (an installed app otherwise keeps the old one open).
   if (st && st.build) { if (!build) build = st.build; else if (build !== st.build && !g && !vg) { location.reload(); return st; } }
   render();
@@ -456,13 +477,14 @@ function scroller(sendFn) {
     while (Math.abs(owed) >= 1) { const d = owed; owed = 0; await sendFn(d); }
     busy = false;
   };
-  // Acceleration: a slow slide moves the page one for one, a quick one
-  // moves it up to four times as far.
-  const gain = (speed) => 1 + Math.min(3, Math.pow(speed / 0.9, 1.5));
+  // Acceleration: a slow slide is precise, a quicker one travels up to
+  // three and a half times as far. Speed is measured over the last moments,
+  // so two fingers reporting at once don't confuse it.
+  const gain = (speed) => 1 + Math.min(2.5, Math.pow(speed / 1.2, 1.4));
   const glide = (prev) => {
     raf = requestAnimationFrame((now) => {
       const dt = Math.min(40, now - prev);
-      vel *= Math.pow(0.9978, dt);             // friction: a strong flick runs for about two seconds
+      vel *= Math.pow(0.9982, dt);             // friction
       if (Math.abs(vel) < 0.03) { vel = 0; return; }
       owed += vel * dt; pump(); glide(now);
     });
@@ -471,24 +493,27 @@ function scroller(sendFn) {
     // Touching again stops the glide but remembers it, so flick after flick builds speed.
     touch() { cancelAnimationFrame(raf); carry = vel; vel = 0; recent = []; lastAt = performance.now(); },
     add(d) {
-      const now = performance.now(), dt = Math.max(1, now - lastAt); lastAt = now;
-      d *= gain(Math.abs(d) / dt);
-      recent.push({ at: now, d }); while (recent.length > 1 && now - recent[0].at > 140) recent.shift();
-      owed += d; pump();
+      const now = performance.now(); lastAt = now;
+      recent.push({ at: now, d, out: 0 });
+      while (recent.length > 1 && now - recent[0].at > 120) recent.shift();
+      let far = 0; for (const p of recent) far += Math.abs(p.d);
+      const out = d * gain(far / Math.max(24, now - recent[0].at));
+      recent[recent.length - 1].out = out;
+      owed += out; pump();
     },
     release() {
-      // Speed over the last moments of the slide, the way phones measure a flick.
+      // Carry on at the speed the page had when the finger left.
       const now = performance.now();
       vel = 0;
-      if (recent.length > 1 && now - lastAt < 160) {
-        let sum = 0; for (let i = 1; i < recent.length; i++) sum += recent[i].d;
-        vel = sum / Math.max(16, recent[recent.length - 1].at - recent[0].at);
+      if (recent.length > 1 && now - lastAt < 130) {
+        let sum = 0; for (const p of recent) sum += p.out;
+        vel = sum / Math.max(24, lastAt - recent[0].at);
       }
       recent = [];
       if (vel && carry && Math.sign(vel) === Math.sign(carry)) vel += carry * 0.7;
       carry = 0;
-      vel = Math.max(-9, Math.min(9, vel));
-      if (Math.abs(vel) > 0.15) glide(performance.now()); else vel = 0;
+      vel = Math.max(-10, Math.min(10, vel));
+      if (Math.abs(vel) > 0.06) glide(performance.now()); else vel = 0;
     },
   };
 }
@@ -521,7 +546,7 @@ $('segMouse').onclick = () => { buzz(); setMode('mouse'); };
     const f = fingers.get(e.pointerId); if (!f) return;
     const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY;
     moved += Math.abs(dx) + Math.abs(dy);
-    if (fingers.size > 1) { wheel.add(-dy * 2.4 / fingers.size); return; }
+    if (fingers.size > 1) { wheel.add(-dy * 2.5 / fingers.size); return; }
     { const fast = 1.6 + Math.min(2.4, Math.hypot(dx, dy) / 9); owed.x += dx * fast; owed.y += dy * fast; } // quicker slides travel further
     pump();
   });
@@ -589,11 +614,40 @@ $('typeBar').onsubmit = async (e) => {
   await send('key', 0, 'enter');
 };
 $('typeDel').onclick = () => send('key', 0, 'backspace');
-$('goKey').onclick = $('sheetWeb').onclick = async () => {
-  openSheet(false);
-  await cmd('stop', 0); st = null; await poll();
-  $('webInput').focus();
-};
+$('goKey').onclick = $('sheetWeb').onclick = () => { buzz(); openSheet(false); choosing = true; tabsAt = 0; render(); };
+$('backKey').onclick = () => { buzz(); choosing = false; render(); };
+
+// ---- tabs already open in the PC's Chrome ----
+let tabsAt = 0, tabsSeen = '';
+async function loadTabs() {
+  if (Date.now() - tabsAt < 4000) return; tabsAt = Date.now();
+  let list = [];
+  if (DEMO) list = [{ id: 1, title: 'Lo-fi beats to relax to', url: 'https://www.youtube.com/watch?v=x', audible: true }, { id: 2, title: 'Hammock - Wikipedia', url: 'https://en.wikipedia.org/wiki/Hammock' }];
+  else if (st && st.paired !== false) { try { const res = await fetch('/api/tabs', { cache: 'no-store' }); if (res.ok) list = await res.json(); } catch (e) {} }
+  const seen = JSON.stringify(list);
+  if (seen === tabsSeen) return; tabsSeen = seen;
+  const box = $('tabRows'); box.textContent = '';
+  for (const t of list.slice(0, 12)) {
+    let host = ''; try { host = new URL(t.url).hostname.replace(/^www\./, ''); } catch (e) {}
+    const b = document.createElement('button'); b.className = 'row tab';
+    const mark = document.createElement('i'); mark.textContent = (host[0] || '?').toUpperCase();
+    if (t.icon) { const img = document.createElement('img'); img.alt = ''; img.referrerPolicy = 'no-referrer'; img.onload = () => mark.classList.add('has'); img.onerror = () => img.remove(); img.src = t.icon; mark.appendChild(img); }
+    const txt = document.createElement('div'), name = document.createElement('b'), sub = document.createElement('span');
+    name.textContent = t.title || host; sub.textContent = host + (t.audible ? ' · playing sound' : '');
+    txt.append(name, sub); b.append(mark, txt);
+    b.onclick = async () => {
+      buzz(); b.classList.add('hit');
+      const ok = await post('/api/adopt', { tab: t.id });
+      b.classList.remove('hit'); tabsAt = 0; tabsSeen = '';
+      if (!ok) return;
+      choosing = false;
+      const s = await poll();
+      setMode(s && s.video && s.video.has ? 'pad' : 'screen');
+    };
+    box.appendChild(b);
+  }
+  show($('tabsBox'), list.length > 0);
+}
 
 // ---- keys ----
 // Keys on the main screen act the moment they are touched, not on release.
@@ -647,6 +701,7 @@ $('chips').onclick = async (e) => {
   if (await cmd('sleep', min)) { toast(min ? 'Screen turns off in ' + b.textContent.replace(' m', ' min') : 'Sleep timer off'); openSheet(false); }
 };
 const stopAll = async (screenOff) => { sessionStorage.removeItem('launched'); pending = null; openSheet(false); const ok = await cmd('stop', screenOff ? 1 : 0); st = null; setView(false); poll(); return ok; };
+$('closeKey').onclick = () => { buzz(); toast('Closed on the PC.'); stopAll(false); };
 $('stop').onclick = () => { toast('Stopped. Screen off.'); stopAll(true); };
 $('back').onclick = async () => { const link = S && S.AppLink; toast('Saving your spot'); if (await stopAll(true) && link) location.href = link; };
 

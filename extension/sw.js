@@ -1,20 +1,23 @@
 // Hammock's half inside Chrome. It asks the Hammock agent on this computer
-// for work, and does only three things for it: open one window, pass DevTools
-// commands to that window's tab, and close it. It never touches other tabs.
+// for work, and does a few things for it: open one window, take over a tab
+// you point it at, pass DevTools commands to that one tab, and let go again.
 const PORT = 7878;
+const VERSION = "dev";
 const BASE = 'http://127.0.0.1:' + PORT;
 const HEAD = { 'X-Hammock-Ext': '1', 'Content-Type': 'application/json' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let running = false;
-let tabId = null, winId = null, restored = false;
+// The tab Hammock controls. "owned" means Hammock opened its window, so
+// closing closes it; a tab that was taken over is only let go.
+let tabId = null, winId = null, owned = false, restored = false;
 
 async function restore() {
   if (restored) return;
-  const s = await chrome.storage.session.get(['tabId', 'winId']);
-  tabId = s.tabId ?? null; winId = s.winId ?? null; restored = true;
+  const s = await chrome.storage.session.get(['tabId', 'winId', 'owned']);
+  tabId = s.tabId ?? null; winId = s.winId ?? null; owned = !!s.owned; restored = true;
 }
-const remember = () => chrome.storage.session.set({ tabId, winId });
+const remember = () => chrome.storage.session.set({ tabId, winId, owned });
 
 // The agent proves itself with a token. The first one seen is kept; anything
 // else answering on this port later is ignored. Clicking the extension's
@@ -36,26 +39,58 @@ async function tabAlive() {
   try { await chrome.tabs.get(tabId); return true; } catch (e) { return false; }
 }
 
+async function attach() {
+  try { await chrome.debugger.attach({ tabId }, '1.3'); }
+  catch (e) { if (!/already attached/i.test(String(e && e.message))) throw e; }
+}
+
+// shut: also close a tab that was taken over (the phone asked to close it).
+async function letGo(shut) {
+  const t = tabId, w = winId, mine = owned;
+  tabId = null; winId = null; owned = false; await remember();
+  if (t != null) { try { await chrome.debugger.detach({ tabId: t }); } catch (e) {} }
+  if (mine && w != null) { try { await chrome.windows.remove(w); } catch (e) {} }
+  else if (shut && t != null) { try { await chrome.tabs.remove(t); } catch (e) {} }
+}
+
 async function open(c) {
   if (!(await tabAlive())) {
     const win = await chrome.windows.create({ url: 'about:blank', focused: true, state: c.fullscreen ? 'fullscreen' : 'normal' });
-    winId = win.id; tabId = win.tabs[0].id;
+    winId = win.id; tabId = win.tabs[0].id; owned = true;
     await remember();
   } else {
     await chrome.windows.update(winId, { focused: true });
     await chrome.tabs.update(tabId, { active: true });
   }
-  try { await chrome.debugger.attach({ tabId }, '1.3'); }
-  catch (e) { if (!/already attached/i.test(String(e && e.message))) throw e; }
+  await attach();
   return { ua: navigator.userAgent };
 }
 
-async function close() {
-  const t = tabId, w = winId;
-  tabId = null; winId = null; await remember();
-  if (t != null) { try { await chrome.debugger.detach({ tabId: t }); } catch (e) {} }
-  if (w != null) { try { await chrome.windows.remove(w); } catch (e) {} }
-  return {};
+// The pages open in this Chrome, for "take over a tab".
+async function tabs() {
+  const all = await chrome.tabs.query({});
+  return {
+    tabs: all.filter((t) => /^https?:/.test(t.url || '') && t.id !== tabId)
+      .map((t) => ({ id: t.id, title: t.title || '', url: t.url, icon: /^https?:/.test(t.favIconUrl || '') ? t.favIconUrl : '', active: !!t.active, audible: !!t.audible })),
+  };
+}
+
+async function adopt(c) {
+  const t = await chrome.tabs.get(c.tab);
+  if (tabId !== t.id) await letGo(false);
+  tabId = t.id; winId = t.windowId; owned = false; await remember();
+  await chrome.windows.update(winId, { focused: true });
+  await chrome.tabs.update(tabId, { active: true });
+  await attach();
+  return { title: t.title || '', url: t.url || '' };
+}
+
+async function status() {
+  const alive = await tabAlive();
+  if (!alive) return { open: false };
+  const t = await chrome.tabs.get(tabId);
+  await attach();
+  return { open: true, owned, title: t.title || '', url: t.url || '' };
 }
 
 async function handle(c) {
@@ -63,7 +98,10 @@ async function handle(c) {
   try {
     await restore();
     if (c.op === 'open') result = await open(c);
-    else if (c.op === 'close') result = await close();
+    else if (c.op === 'close') { await letGo(true); result = {}; }
+    else if (c.op === 'tabs') result = await tabs();
+    else if (c.op === 'adopt') result = await adopt(c);
+    else if (c.op === 'status') result = await status();
     else if (c.op === 'cdp') {
       if (tabId == null) throw new Error('no window is open');
       const target = c.session ? { tabId, sessionId: c.session } : { tabId };
@@ -80,7 +118,7 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
 const gone = async (id) => {
   await restore();
   if (id !== tabId) return;
-  tabId = null; winId = null; await remember();
+  tabId = null; winId = null; owned = false; await remember();
   push({ events: [{ event: 'closed' }] });
 };
 chrome.debugger.onDetach.addListener((source) => { if (!source.sessionId) gone(source.tabId); });
@@ -96,6 +134,10 @@ async function loop() {
       if (!r.ok) throw new Error('agent said ' + r.status);
       const j = await r.json();
       if (!(await trusted(j.token))) { await sleep(5000); continue; }
+      // The agent wrote a newer copy of this extension to disk: load it,
+      // but never while a tab is being controlled.
+      await restore();
+      if (j.ext && j.ext !== VERSION && VERSION !== 'dev' && tabId == null && !(j.cmds || []).length) { chrome.runtime.reload(); return; }
       for (const c of j.cmds || []) handle(c);
     }
   } catch (e) {

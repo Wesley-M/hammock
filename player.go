@@ -9,6 +9,8 @@ import (
 	"log"
 	"math"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -111,6 +113,7 @@ type Player struct {
 
 func NewPlayer(cfg *Config, rules *RuleStore) *Player {
 	p := &Player{cfg: cfg, rules: rules, phase: "idle", resumedAt: -1, hub: newExtHub(cfg.DataDir)}
+	p.hub.onConnect = p.resume
 	go p.watchdog()
 	return p
 }
@@ -272,6 +275,117 @@ func webAddress(typed string) (string, error) {
 	return "https://www.google.com/search?q=" + url.QueryEscape(typed), nil
 }
 
+// The session is written down so an agent that restarts (an update, a crash)
+// picks up the window it had instead of forgetting what is playing.
+func (p *Player) sessionFile() string { return filepath.Join(p.cfg.DataDir, "session.json") }
+
+func (p *Player) saveSession(svc *Service) {
+	if p.cfg.Headless {
+		return
+	}
+	if svc == nil {
+		_ = os.Remove(p.sessionFile())
+		return
+	}
+	b, _ := json.Marshal(svc)
+	_ = os.WriteFile(p.sessionFile(), b, 0o600)
+}
+
+// serviceFor recognises a known service by a page's address, so a taken-over
+// Netflix tab gets Netflix's controls. Anything else is a plain web page.
+func (p *Player) serviceFor(address, title string) Service {
+	if u, err := url.Parse(address); err == nil {
+		host := strings.ToLower(u.Hostname())
+		for _, s := range p.rules.Rules().Services {
+			if s.Cast {
+				continue
+			}
+			for _, d := range s.Domains {
+				if host == d || strings.HasSuffix(host, "."+d) {
+					return s
+				}
+			}
+		}
+	}
+	if title == "" {
+		title = "Web page"
+	}
+	return Service{ID: "web", Name: title, Home: address, NoSettle: true}
+}
+
+// takeOver points the player at a tab the extension is now attached to.
+func (p *Player) takeOver(b *extBrowser, svc Service) {
+	p.mu.Lock()
+	if p.launchCancel != nil {
+		p.launchCancel()
+	}
+	p.br, p.videoFrame, p.cached = b, "", nil
+	p.viewW, p.viewH, p.curSet = 0, 0, false
+	p.svc, p.msg, p.resumedAt, p.userPaused = svc, "", -1, false
+	p.phase = "ready"
+	if svc.ID != "web" && !svc.Cast {
+		p.phase = "playing"
+	}
+	p.mu.Unlock()
+	p.saveSession(&svc)
+	log.Printf("phase=%s took over %s", p.phase, svc.Name)
+}
+
+// Tabs lists the pages open in the PC's Chrome.
+func (p *Player) Tabs() ([]TabInfo, error) { return p.hub.tabs() }
+
+// Adopt takes control of one of those tabs.
+func (p *Player) Adopt(tab int) error {
+	old := p.live()
+	b := &extBrowser{hub: p.hub, cfg: p.cfg}
+	title, address, _, err := b.attachTo(extCmd{Op: "adopt", Tab: tab})
+	if err != nil {
+		return fmt.Errorf("Couldn't take over that tab: %v", err)
+	}
+	if ob, ok := old.(*extBrowser); ok && ob != nil {
+		ob.mu.Lock()
+		ob.open = false // the extension already let the old tab go
+		ob.mu.Unlock()
+	}
+	p.takeOver(b, p.serviceFor(address, title))
+	return nil
+}
+
+// resume runs when the extension connects: if it still holds a tab from
+// before this agent started, carry on with it.
+func (p *Player) resume() {
+	if cur, ok := p.live().(*extBrowser); ok {
+		// Back after a gap: make sure the tab didn't close meanwhile.
+		if _, _, open, err := cur.attachTo(extCmd{Op: "status"}); err == nil && !open {
+			cur.mu.Lock()
+			cur.open = false
+			cur.mu.Unlock()
+		}
+		return
+	}
+	if p.live() != nil || p.cfg.Headless || p.cfg.OwnWindow {
+		return
+	}
+	raw, err := os.ReadFile(p.sessionFile())
+	if err != nil {
+		return
+	}
+	var svc Service
+	if json.Unmarshal(raw, &svc) != nil || svc.ID == "" {
+		return
+	}
+	b := &extBrowser{hub: p.hub, cfg: p.cfg}
+	if _, _, open, err := b.attachTo(extCmd{Op: "status"}); err != nil || !open {
+		if err == nil {
+			p.saveSession(nil)
+		}
+		return
+	}
+	if p.live() == nil {
+		p.takeOver(b, svc)
+	}
+}
+
 // OpenWeb shows any web page on the PC, to be driven from the phone.
 func (p *Player) OpenWeb(typed string) error {
 	addr, err := webAddress(typed)
@@ -289,6 +403,7 @@ func (p *Player) start(svc Service) {
 		p.launchCancel()
 	}
 	p.launchCancel = cancel
+	defer p.saveSession(&svc)
 	p.svc, p.phase, p.msg = svc, "waking", ""
 	p.resumedAt, p.userPaused, p.cached = -1, false, nil
 	p.mu.Unlock()
@@ -809,6 +924,7 @@ func (p *Player) stop(displayOff bool) {
 		}
 	}
 	p.shutdownBrowser()
+	p.saveSession(nil)
 	p.setSleep(0)
 	p.setPhase("idle", "")
 	if displayOff {
@@ -887,6 +1003,7 @@ func (p *Player) watchdog() {
 		if b == nil {
 			if hadTab && phase != "idle" {
 				p.shutdownBrowser()
+				p.saveSession(nil)
 				p.setPhase("idle", "")
 			}
 			continue

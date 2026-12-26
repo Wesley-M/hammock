@@ -145,3 +145,17 @@ func TestOpenAndDriveAWebPage(t *testing.T) {
 		t.Fatalf("after tap, type and scroll: %+v", got)
 	}
 }
+
+// A tab that is taken over gets its service's controls when it's a known
+// site, and is a plain web page otherwise.
+func TestServiceForATab(t *testing.T) {
+	t.Setenv("HAMMOCK_DATA", t.TempDir())
+	cfg := loadConfig()
+	p := &Player{cfg: cfg, rules: NewRuleStore(cfg.DataDir)}
+	if s := p.serviceFor("https://www.netflix.com/watch/123", "Netflix"); s.ID != "netflix" {
+		t.Errorf("a Netflix tab should be Netflix, got %q", s.ID)
+	}
+	if s := p.serviceFor("https://notnetflix.com/x", "Some page"); s.ID != "web" || s.Name != "Some page" {
+		t.Errorf("an unknown site should be a web page named after its title, got %+v", s)
+	}
+}
