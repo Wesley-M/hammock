@@ -41,6 +41,10 @@
       <label>Carry on watching</label>
       <div class="tiles" id="rows"></div>
     </div>
+    <div class="pick hide" id="favBox">
+      <label>Favorites</label>
+      <div class="rows" id="favRows"></div>
+    </div>
     <div class="pick hide" id="tabsBox">
       <label>Open on the PC right now</label>
       <div class="rows" id="tabRows"></div>
@@ -149,6 +153,7 @@
       <button class="key on" data-min="0">Off</button><button class="key" data-min="15">15 m</button><button class="key" data-min="30">30 m</button>
       <button class="key" data-min="45">45 m</button><button class="key" data-min="60">1 h</button><button class="key" data-min="90">1.5 h</button>
     </div>
+    <button class="key hide" id="favKey">Add this page to favorites</button>
     <div class="hide" id="guardBox">
       <h2>Pop-ups and redirects</h2>
       <div class="keys two"><button class="key" id="guardOn">Block them</button><button class="key" id="guardOff">Allow them</button></div>
@@ -311,7 +316,8 @@ function render() {
   const screen = live && (viewOn || mouseOn);
   show($('start'), idle); show($('setupLink'), idle && !choosing);
   show($('backKey'), choosing);
-  if (idle) loadTabs();
+  if (idle) { loadTabs(); loadFavs(); }
+  show($('favKey'), !!S && S.id === 'web' && live && paired);
   show($('seg'), (live || err) && paired); show($('closeKey'), real !== 'idle' && !choosing);
   show($('headChev'), real !== 'idle' && !choosing);
   show($('pairCard'), idle && !paired); show($('webForm'), paired);
@@ -700,6 +706,40 @@ $('sheetWeb').onclick = () => { buzz(); openSheet(false); choosing = true; tabsA
 $('whatKey').onclick = () => { if (!S || choosing) return; buzz(); choosing = true; tabsAt = 0; render(); };
 $('backKey').onclick = () => { buzz(); choosing = false; render(); };
 
+// ---- favorites: web pages kept on the start screen ----
+let favsAt = 0, favsSeen = '', favNow = null;
+async function getFavs() {
+  if (DEMO) return { list: [{ title: 'Lo-fi radio', url: 'https://www.youtube.com/watch?v=x' }, { title: 'Wikipedia', url: 'https://en.wikipedia.org/' }], current: false };
+  if (!st || st.paired === false) return null;
+  try { const res = await fetch('/api/favorites', { cache: 'no-store' }); return res.ok ? await res.json() : null; } catch (e) { return null; }
+}
+async function loadFavs(force) {
+  if (!force && Date.now() - favsAt < 5000) return; favsAt = Date.now();
+  const f = await getFavs(); favNow = f;
+  const list = (f && f.list) || [], seen = JSON.stringify(list);
+  $('favKey').textContent = f && f.current ? 'Remove this page from favorites' : 'Add this page to favorites';
+  if (seen === favsSeen) return; favsSeen = seen;
+  const box = $('favRows'); box.textContent = '';
+  for (const t of list) {
+    let host = ''; try { host = new URL(t.url).hostname.replace(/^www\./, ''); } catch (e) {}
+    const b = document.createElement('div'); b.className = 'row tab fav'; b.setAttribute('role', 'button'); b.tabIndex = 0;
+    const mark = document.createElement('i'); mark.textContent = '★';
+    const txt = document.createElement('div'), name = document.createElement('b'), sub = document.createElement('span');
+    name.textContent = t.title || host; sub.textContent = host;
+    const del = document.createElement('button'); del.className = 'del'; del.setAttribute('aria-label', 'Remove ' + (t.title || host) + ' from favorites'); del.textContent = '×';
+    del.onclick = async (e) => { e.stopPropagation(); buzz(); if (await post('/api/favorites', { url: t.url, on: false })) { toast('Removed from favorites', 1400); loadFavs(true); } };
+    txt.append(name, sub); b.append(mark, txt, del);
+    b.onclick = () => openWeb(t.url);
+    box.appendChild(b);
+  }
+  show($('favBox'), list.length > 0);
+}
+$('favKey').onclick = async () => {
+  buzz(); const on = !(favNow && favNow.current);
+  if (await post('/api/favorites', { on, url: on ? '' : (favNow && favNow.url) || '' })) toast(on ? 'Added to favorites. It’s on the start screen.' : 'Removed from favorites', 2000);
+  openSheet(false); loadFavs(true);
+};
+
 // ---- tabs already open in the PC's Chrome ----
 let tabsAt = 0, tabsSeen = '', tabsOpen = false;
 $('tabsAll').onclick = () => { tabsOpen = true; tabsAt = 0; tabsSeen = ''; loadTabs(); };
@@ -760,7 +800,7 @@ $('scrub').onchange = () => { const t = +$('scrub').value; dragging = false; jum
 const sheet = $('sheet'), doneSheet = $('doneSheet');
 const setSheet = (el, on) => { el.classList.toggle('open', on); el.setAttribute('aria-hidden', on ? 'false' : 'true'); };
 const openSheet = (on) => { setSheet(sheet, on); if (!on) setSheet(doneSheet, false); };
-$('more').onclick = () => openSheet(true);
+$('more').onclick = () => { openSheet(true); loadFavs(true); };
 // Slide up on More to open it; slide the sheet down to close it. The page
 // itself never scrolls, so sliding down can't refresh it.
 {

@@ -81,7 +81,7 @@ func runAgent(args []string) {
 	if err != nil {
 		log.Printf("couldn't write the Chrome extension: %v", err)
 	}
-	srv := &Server{cfg: cfg, rules: rules, ctl: player, screenFn: player.Screen, openFn: player.OpenWeb, whoFn: player.ChooseProfile, evalFn: player.DevEval, tabsFn: player.Tabs, adoptFn: player.Adopt, shotFn: player.Shot, ext: player.hub, extDir: extDir}
+	srv := &Server{cfg: cfg, rules: rules, ctl: player, screenFn: player.Screen, openFn: player.OpenWeb, pageFn: player.Page, whoFn: player.ChooseProfile, evalFn: player.DevEval, tabsFn: player.Tabs, adoptFn: player.Adopt, shotFn: player.Shot, ext: player.hub, extDir: extDir}
 	plain, secure := net.Listener(ln), net.Listener(nil)
 	if !cfg.NoHTTPS && !cfg.Headless {
 		srv.secure = &secureSite{dir: filepath.Join(cfg.DataDir, "https")}

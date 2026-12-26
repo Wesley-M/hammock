@@ -12,7 +12,14 @@ import (
 
 // Config is config.json in the data folder. Everything has a default, so the
 // file only exists once something is changed from the setup page.
+// Favorite is a web page kept on the start screen.
+type Favorite struct {
+	Title string `json:"title"`
+	URL   string `json:"url"`
+}
+
 type Config struct {
+	Favorites     []Favorite        `json:"favorites,omitempty"`
 	Port          int               `json:"port"`
 	SettleSeconds float64           `json:"settleSeconds"`
 	ChromePath    string            `json:"chromePath,omitempty"`
@@ -73,6 +80,28 @@ func (c *Config) Save() error {
 	defer c.mu.Unlock()
 	b, _ := json.MarshalIndent(c, "", "  ")
 	return os.WriteFile(filepath.Join(c.DataDir, "config.json"), b, 0o644)
+}
+
+func (c *Config) FavoritesCopy() []Favorite {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]Favorite{}, c.Favorites...)
+}
+
+// SetFavorite adds a page (or renames it), or removes it when on is false.
+func (c *Config) SetFavorite(f Favorite, on bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := c.Favorites[:0:0]
+	for _, x := range c.Favorites {
+		if x.URL != f.URL {
+			out = append(out, x)
+		}
+	}
+	if on && len(out) < 40 {
+		out = append(out, f)
+	}
+	c.Favorites = out
 }
 
 func (c *Config) Profile(service string) string {

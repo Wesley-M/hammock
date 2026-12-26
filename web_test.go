@@ -159,3 +159,39 @@ func TestServiceForATab(t *testing.T) {
 		t.Errorf("an unknown site should be a web page named after its title, got %+v", s)
 	}
 }
+
+// Favorites: a paired phone can keep the open page, see it listed, and drop it.
+func TestFavorites(t *testing.T) {
+	t.Setenv("HAMMOCK_DATA", t.TempDir())
+	cfg := loadConfig()
+	s := &Server{cfg: cfg, rules: NewRuleStore(cfg.DataDir), ctl: &recorder{},
+		pageFn: func() (string, string) { return "https://example.org/show", "A show" }}
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	post := func(body string) int {
+		req, _ := http.NewRequest("POST", ts.URL+"/api/favorites", strings.NewReader(body))
+		req.Header.Set("X-Hammock", "1")
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := post(`{"on":true}`); code != 200 {
+		t.Fatalf("keeping the open page: %d", code)
+	}
+	if fs := loadConfig().FavoritesCopy(); len(fs) != 1 || fs[0].URL != "https://example.org/show" || fs[0].Title != "A show" {
+		t.Fatalf("the page should be saved, got %+v", fs)
+	}
+	if code := post(`{"on":true,"url":"javascript:alert(1)"}`); code == 200 {
+		t.Error("only web addresses can be kept")
+	}
+	if code := post(`{"on":false,"url":"https://example.org/show"}`); code != 200 {
+		t.Fatalf("dropping it: %d", code)
+	}
+	if fs := loadConfig().FavoritesCopy(); len(fs) != 0 {
+		t.Fatalf("the page should be gone, got %+v", fs)
+	}
+}

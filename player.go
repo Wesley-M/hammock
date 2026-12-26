@@ -352,6 +352,17 @@ func (p *Player) takeOver(b *extBrowser, svc Service) {
 	log.Printf("phase=%s took over %s", p.phase, svc.Name)
 }
 
+// Page is the address and title of the page that is open, if any.
+func (p *Player) Page() (address, title string) {
+	b := p.live()
+	if b == nil {
+		return "", ""
+	}
+	var r struct{ URL, Title string }
+	_ = b.Eval("", `({URL: location.href, Title: document.title})`, &r)
+	return r.URL, r.Title
+}
+
 // DevEval runs a script in the open page (dev mode).
 func (p *Player) DevEval(expr string) (json.RawMessage, error) {
 	b := p.live()

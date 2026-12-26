@@ -54,6 +54,8 @@ type Server struct {
 	secure *secureSite
 	// evalFn runs a script in the open page; only wired up in dev mode.
 	evalFn func(expr string) (json.RawMessage, error)
+	// pageFn gives the open page's address and title; nil in tests.
+	pageFn func() (address, title string)
 	// whoFn takes the phone's answer to "Who's watching?".
 	whoFn func(name string) error
 	// tabsFn lists the PC's open tabs and adoptFn takes one over; nil in tests.
@@ -88,6 +90,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/screen.png", s.screen)
 	mux.HandleFunc("POST /api/open", s.open)
 	mux.HandleFunc("POST /api/profile", s.profile)
+	mux.HandleFunc("GET /api/favorites", s.favorites)
+	mux.HandleFunc("POST /api/favorites", s.favorite)
 	if devMode && s.evalFn != nil {
 		mux.HandleFunc("POST /api/dev/eval", s.devEval)
 	}
@@ -296,6 +300,68 @@ func (s *Server) chromeRestart(w http.ResponseWriter, r *http.Request) {
 			log.Printf("restart chrome: %v", err)
 		}
 	}()
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// favorites lists the pages kept on the start screen, and says whether the
+// page open right now is one of them. Paired phones only: it is a list of
+// what someone likes to visit.
+func (s *Server) favorites(w http.ResponseWriter, r *http.Request) {
+	if !s.paired(r) {
+		fail(w, http.StatusUnauthorized, needPairing)
+		return
+	}
+	out := struct {
+		List    []Favorite `json:"list"`
+		URL     string     `json:"url"`
+		Title   string     `json:"title"`
+		Current bool       `json:"current"`
+	}{List: s.cfg.FavoritesCopy()}
+	if s.pageFn != nil {
+		out.URL, out.Title = s.pageFn()
+	}
+	for _, f := range out.List {
+		out.Current = out.Current || (out.URL != "" && f.URL == out.URL)
+	}
+	writeJSON(w, 200, out)
+}
+
+// favorite keeps the open page (or the one named) or forgets it.
+func (s *Server) favorite(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		URL   string `json:"url"`
+		Title string `json:"title"`
+		On    bool   `json:"on"`
+	}
+	if !guard(w, r, &req) {
+		return
+	}
+	if !s.paired(r) {
+		fail(w, http.StatusUnauthorized, needPairing)
+		return
+	}
+	if req.URL == "" && s.pageFn != nil {
+		req.URL, req.Title = s.pageFn()
+	}
+	if !strings.HasPrefix(req.URL, "http://") && !strings.HasPrefix(req.URL, "https://") {
+		fail(w, http.StatusConflict, "There is no page to keep right now")
+		return
+	}
+	if len(req.URL) > 2000 {
+		fail(w, http.StatusConflict, "That address is too long to keep")
+		return
+	}
+	if req.Title = strings.TrimSpace(req.Title); req.Title == "" {
+		req.Title = req.URL
+	}
+	if len(req.Title) > 120 {
+		req.Title = req.Title[:120]
+	}
+	s.cfg.SetFavorite(Favorite{Title: req.Title, URL: req.URL}, req.On)
+	if err := s.cfg.Save(); err != nil {
+		fail(w, 500, "Couldn't save")
+		return
+	}
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
