@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log"
 	"math"
-	"os"
 	"sync"
 	"time"
 
@@ -131,12 +130,6 @@ func (p *Player) ensureBrowser() (context.Context, error) {
 	}
 	if exe == "" {
 		return nil, errors.New("Chrome isn't installed on this PC")
-	}
-	// Very first run: start with the sign-ins the everyday Chrome already has.
-	if _, err := os.Stat(p.cfg.ProfileDir); os.IsNotExist(err) && !p.cfg.Headless {
-		if _, err := importSignIns(p.cfg, p.rules.Rules(), ""); err != nil {
-			log.Printf("first-run import skipped: %v", err)
-		}
 	}
 	opts := []chromedp.ExecAllocatorOption{
 		chromedp.ExecPath(exe),
@@ -263,13 +256,6 @@ func (p *Player) pressKey(tab context.Context, name string) error {
 		return fmt.Errorf("unknown key %q", name)
 	}
 	return p.run(tab, 5*time.Second, chromedp.KeyEvent(k))
-}
-
-// Import replaces Hammock's Chrome profile with the everyday Chrome's
-// sign-ins for the supported services. The window has to be closed first.
-func (p *Player) Import(profile string) (ImportResult, error) {
-	p.stop(false)
-	return importSignIns(p.cfg, p.rules.Rules(), profile)
 }
 
 // ---- video state (top page first, then cross-site iframes) ----
@@ -492,7 +478,7 @@ func (p *Player) runStep(ctx, tab context.Context, svc Service, st Step) error {
 			if time.Now().After(deadline) || tab.Err() != nil || !sleepCtx(ctx, 700*time.Millisecond) {
 				var login bool
 				if err := p.eval(tab, js("login"), &login); err == nil && login {
-					return fmt.Errorf("%s is asking you to sign in. On the setup page, copy your sign-ins from Chrome, or sign in on the PC.", svc.Name)
+					return fmt.Errorf("%s is asking you to sign in. Sign in once on the PC; it stays signed in after that.", svc.Name)
 				}
 				return fmt.Errorf("Couldn't find “Continue Watching” on %s. Check the PC is signed in and the right profile is picked.", svc.Name)
 			}

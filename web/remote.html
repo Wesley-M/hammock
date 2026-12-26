@@ -126,7 +126,7 @@ const demoState = () => ({
   busy: { service: S.id, serviceName: S.name, phase: 'finding', message: '', resumedAt: -1, sleepAt: 0 },
   idle: { service: '', serviceName: '', phase: 'idle', message: '', resumedAt: -1, sleepAt: 0 },
   error: { service: S.id, serviceName: S.name, phase: 'error', resumedAt: -1, sleepAt: 0,
-    message: S.name + ' is asking you to sign in. On the setup page, copy your sign-ins from Chrome, or sign in on the PC.' },
+    message: S.name + ' is asking you to sign in. Sign in once on the PC; it stays signed in after that.' },
   ready: { service: S.id, serviceName: S.name, phase: 'ready', resumedAt: -1, sleepAt: 0, message: 'Open the ' + S.name + ' app on your phone and cast to the PC.' },
 }[DEMO]);
 

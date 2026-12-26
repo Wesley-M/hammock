@@ -41,7 +41,7 @@ type Service struct {
 	Glyph             string      `json:"glyph,omitempty"` // letter drawn on the icon
 	Icon              *IconColors `json:"icon,omitempty"`
 	Home              string      `json:"home"`
-	Domains           []string    `json:"domains,omitempty"` // sites whose sign-in is copied from Chrome
+	Domains           []string    `json:"domains,omitempty"` // the service's own sites
 	AndroidPackage    string      `json:"androidPackage,omitempty"`
 	UserAgent         string      `json:"userAgent,omitempty"`
 	Seek              string      `json:"seek,omitempty"` // video | netflix | keys

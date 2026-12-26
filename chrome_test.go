@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -215,42 +214,16 @@ func TestPicksTheProfileOnAWhoIsWatchingScreen(t *testing.T) {
 	}
 }
 
-func TestImportedSignInWorksInHammocksChrome(t *testing.T) {
+func TestSignInPageIsReported(t *testing.T) {
 	site := fakeSite(t)
-	u, _ := url.Parse(site.URL)
-	svc := Service{ID: "fake", Name: "Fakeflix", Home: site.URL + "/members", Seek: "video", Domains: []string{u.Hostname()},
+	svc := Service{ID: "fake", Name: "Fakeflix", Home: site.URL + "/members", Seek: "video",
 		Steps: []Step{{Op: "rail", Text: "continuar assistindo", Link: "/watch/", Nav: true, Timeout: 6}}}
-
-	// Without a sign-in the launch stops at the login page and says so.
 	p := chromePlayer(t, svc)
 	p.Launch("fake")
 	if st := waitPhase(t, p, "error", 30*time.Second); !strings.Contains(st.Message, "sign in") {
 		t.Fatalf("message: %s", st.Message)
 	}
-	p.stop(false)
-
-	// The "everyday Chrome": another profile that signs in to the site.
-	everyday := t.TempDir()
-	signin := svc
-	signin.Home, signin.Steps, signin.Cast = site.URL+"/signin", nil, true
-	e := chromePlayer(t, signin)
-	e.cfg.ProfileDir = everyday
-	e.Launch("fake")
-	waitPhase(t, e, "ready", 30*time.Second)
-	time.Sleep(time.Second)
-	e.stop(false)
-
-	t.Setenv("HAMMOCK_CHROME_DATA", everyday)
-	res, err := p.Import("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(res.Services) != 1 || res.Services[0].Cookies != 1 || res.Services[0].Stored != 1 {
-		t.Fatalf("import result %+v", res)
-	}
-	p.Launch("fake")
-	st := waitPhase(t, p, "playing", 40*time.Second)
-	if st.Video == nil || !strings.HasSuffix(st.Video.URL, "/watch/42") {
-		t.Fatalf("expected the imported sign-in to reach the show, got %+v", st.Video)
+	if sc, err := p.Screen(); err != nil || len(sc.PNG) < 1000 || !strings.Contains(sc.URL, "/members") {
+		t.Fatalf("screen: %v %s %d bytes", err, sc.URL, len(sc.PNG))
 	}
 }

@@ -25,20 +25,11 @@
   {{end}}
 
   <section class="step">
-    <h2><i>1</i>Sign in</h2>
-    <p>One tap copies the sign-ins this PC's Chrome already has. No passwords, no codes. Nothing leaves the PC.</p>
-    <div class="import">
-      <select id="impProfile" class="hide" aria-label="Chrome profile"></select>
-      <button class="key go" id="impBtn">Copy my sign-ins from Chrome</button>
+    <h2><i>1</i>Sign in on the PC, once</h2>
+    <p>Hammock uses its own Chrome window, which starts signed out. Open each service on the PC and sign in there with the PC's keyboard. It stays signed in after that.</p>
+    <div class="list">
+      {{range .All}}{{if not .Cast}}<div class="item"><img src="/static/icons/{{.ID}}.png" alt=""><span>{{.Name}}</span><button class="key" data-open="{{.ID}}">Open on PC</button></div>{{end}}{{end}}
     </div>
-    <div class="list hide" id="impOut"></div>
-    <details class="more">
-      <summary>Sign in by hand instead</summary>
-      <p>Open a service on the PC and sign in there with the PC's keyboard.</p>
-      <div class="list">
-        {{range .All}}<div class="item"><img src="/static/icons/{{.ID}}.png" alt=""><span>{{.Name}}</span><button class="key" data-open="{{.ID}}">Open on PC</button></div>{{end}}
-      </div>
-    </details>
   </section>
 
   <section class="step">
@@ -65,10 +56,11 @@
   <section class="step">
     <h2><i>4</i>YouTube</h2>
     <ol>
-      <li>Under “Sign in by hand” in step 1, tap <b>Open on PC</b> next to YouTube. The monitor shows a code.</li>
+      <li>Tap <b>Open on PC</b> below. The monitor shows a code.</li>
       <li>On your phone, go to <b>yt.be/activate</b> and type the code.</li>
       <li>In the YouTube app, tap <b>Cast</b> and pick the PC. If it isn't listed, choose <b>Link with TV code</b>.</li>
     </ol>
+    <div class="list"><div class="item"><img src="/static/icons/youtube.png" alt=""><span>YouTube</span><button class="key" data-open="youtube">Open on PC</button></div></div>
     <p>After that: tap the YouTube icon, then Cast in the app. It carries on at the exact second.</p>
   </section>
 
@@ -93,32 +85,6 @@ document.getElementById('save').onclick = async () => {
   document.querySelectorAll('[data-profile]').forEach((i) => profiles[i.dataset.profile] = i.value.trim());
   const r = await post('/api/config', { profile: document.getElementById('profile').value.trim(), profiles }).catch(() => null);
   document.getElementById('saved').textContent = r && r.ok ? 'Saved' : 'Couldn’t save';
-};
-const imp = { btn: document.getElementById('impBtn'), sel: document.getElementById('impProfile'), out: document.getElementById('impOut') };
-fetch('/api/import').then((r) => r.json()).then((j) => {
-  if (!j.profiles.length) { imp.btn.disabled = true; imp.btn.textContent = 'No Chrome sign-ins found on this PC'; return; }
-  for (const p of j.profiles) { const o = new Option('Chrome profile: ' + p.name, p.dir); o.selected = p.dir === j.lastUsed; imp.sel.add(o); }
-  imp.sel.classList.toggle('hide', j.profiles.length < 2);
-}).catch(() => {});
-imp.btn.onclick = async () => {
-  imp.btn.disabled = true; const label = imp.btn.textContent; imp.btn.textContent = 'Copying…';
-  const r = await post('/api/import', { profile: imp.sel.value }).catch(() => null);
-  const j = r ? await r.json().catch(() => ({})) : {};
-  imp.btn.disabled = false; imp.btn.textContent = label;
-  imp.out.textContent = ''; imp.out.classList.remove('hide');
-  const row = (ok, name, text) => {
-    const d = document.createElement('div'); d.className = 'check' + (ok ? '' : ' bad');
-    const m = document.createElement('i'); m.textContent = ok ? '✓' : '!';
-    const b = document.createElement('b'); b.textContent = name;
-    const s = document.createElement('span'); s.textContent = text;
-    d.append(m, b, s); imp.out.append(d);
-  };
-  if (!r || !r.ok) { row(false, 'Nothing was copied', j.error || 'Can’t reach the PC.'); return; }
-  for (const s of j.services) {
-    const found = s.cookies + s.stored > 0;
-    row(found, s.name, found ? 'Sign-in copied. Tap its icon to check.' : 'Chrome isn’t signed in to this one. Sign in below.');
-  }
-  if (j.note) row(false, 'Note', j.note);
 };
 fetch('/api/doctor').then((r) => r.json()).then((cs) => {
   const box = document.getElementById('checks'); box.textContent = '';

@@ -94,14 +94,6 @@ func chromeCandidates() []string {
 	return out
 }
 
-func browserDataDir(exe string) string {
-	base := os.Getenv("LocalAppData")
-	if strings.Contains(strings.ToLower(exe), "msedge") {
-		return filepath.Join(base, "Microsoft", "Edge", "User Data")
-	}
-	return filepath.Join(base, "Google", "Chrome", "User Data")
-}
-
 func openURL(url string) {
 	cmd := exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
 	hideWindow(cmd)
