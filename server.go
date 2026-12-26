@@ -232,6 +232,14 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+func (s *Server) privateOK() bool {
+	if s.ext == nil {
+		return false
+	}
+	ok, _ := s.ext.PrivateOK()
+	return ok
+}
+
 // tabs lists what is open in the PC's Chrome, for paired phones only.
 func (s *Server) tabs(w http.ResponseWriter, r *http.Request) {
 	if !s.paired(r) {
@@ -377,7 +385,9 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 		State
 		Paired bool   `json:"paired"`
 		Build  string `json:"build"`
-	}{s.ctl.State(), s.paired(r), buildID})
+		// Private: web pages open in a private window (needs a Chrome switch).
+		Private bool `json:"private"`
+	}{s.ctl.State(), s.paired(r), buildID, s.privateOK()})
 }
 
 func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
@@ -456,13 +466,19 @@ func (s *Server) extShow(w http.ResponseWriter, r *http.Request) {
 		fail(w, 503, "Chrome isn't installed on this PC")
 		return
 	}
-	cmd := exec.Command(exe, "chrome://extensions")
+	page := "chrome://extensions"
+	if _, id := s.ext.PrivateOK(); id != "" && r.URL.Query().Get("private") == "1" {
+		page += "/?id=" + id // the extension's own settings, where "Allow in Incognito" is
+	}
+	cmd := exec.Command(exe, page)
 	if err := cmd.Start(); err != nil {
 		fail(w, 500, err.Error())
 		return
 	}
 	go func() { _ = cmd.Wait() }()
-	revealFolder(s.extDir)
+	if r.URL.Query().Get("private") != "1" {
+		revealFolder(s.extDir)
+	}
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
@@ -502,6 +518,12 @@ func (s *Server) checks(fix bool) []Check {
 		h.Fix = "Needs internet on the PC for the free local-ip.sh certificate, and a router that lets that name resolve"
 	}
 	out = append(out, h)
+	pv := Check{Name: "Private window for web pages", OK: true, Detail: "on: pages you open from the phone leave nothing behind"}
+	if !s.privateOK() {
+		pv.OK, pv.Detail = false, "off: pages open in the normal Chrome window"
+		pv.Fix = "In Chrome on the PC: Extensions, Hammock, Details, then switch on \"Allow in Incognito\""
+	}
+	out = append(out, pv)
 	c := Check{Name: "Hammock extension in Chrome", Fix: "Add it from step 1 on this page, and keep Chrome open on the PC"}
 	if s.ext.Connected() {
 		c.OK, c.Detail = true, "connected"

@@ -259,3 +259,8 @@ details.more[open] { display: grid; gap: 12px; }
 .fine { color: var(--dim); font-size: 14px; text-align: center; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+#privBox { margin-top: 18px; display: grid; gap: 8px; }
+#privBox h3 { font-size: 17px; font-weight: 600; }
+#privBox .key { justify-self: start; padding: 0 22px; }
+.web .fine + .fine { margin-top: -2px; }

@@ -83,6 +83,7 @@ type extCmd struct {
 	Session    string `json:"session,omitempty"`
 	Fullscreen bool   `json:"fullscreen,omitempty"`
 	Tab        int    `json:"tab,omitempty"`
+	Private    bool   `json:"private,omitempty"`
 }
 
 type extReply struct {
@@ -112,6 +113,17 @@ type ExtHub struct {
 	onEvent  func(extEvent)
 	// onConnect runs when the extension shows up after being away.
 	onConnect func()
+	// What the extension says about itself each time it asks for work.
+	extID      string
+	canPrivate bool
+}
+
+// PrivateOK says whether web pages can open in a private window, and gives
+// the extension's id so the setup page can point at its settings.
+func (h *ExtHub) PrivateOK() (ok bool, id string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.canPrivate, h.extID
 }
 
 func newExtHub(dataDir string) *ExtHub {
@@ -195,6 +207,9 @@ func (h *ExtHub) poll(w http.ResponseWriter, r *http.Request) {
 	h.mu.Lock()
 	back := h.polls == 0 && time.Since(h.lastPoll) > 4*time.Second
 	h.polls++
+	if id := r.URL.Query().Get("id"); id != "" {
+		h.extID, h.canPrivate = id, r.URL.Query().Get("private") == "1"
+	}
 	onConnect := h.onConnect
 	h.mu.Unlock()
 	if back && onConnect != nil {
@@ -262,8 +277,9 @@ func (h *ExtHub) push(w http.ResponseWriter, r *http.Request) {
 
 // extBrowser is a window in the everyday Chrome, reached through the hub.
 type extBrowser struct {
-	hub *ExtHub
-	cfg *Config
+	private bool // open in a private window (web pages, not services)
+	hub     *ExtHub
+	cfg     *Config
 
 	mu       sync.Mutex
 	open     bool
@@ -306,9 +322,16 @@ func (h *ExtHub) tabs() ([]TabInfo, error) {
 		return nil, err
 	}
 	var r struct {
-		Tabs []TabInfo `json:"tabs"`
+		Tabs  []TabInfo `json:"tabs"`
+		Total int       `json:"total"`
+		Seen  int       `json:"seen"`
 	}
 	err = json.Unmarshal(raw, &r)
+	if err == nil && r.Total > 0 && r.Seen == 0 {
+		// Chrome hides every address until the extension is reloaded with its new permission.
+		return nil, errors.New("Chrome on the PC hasn't let Hammock see its tabs yet. On the PC, open chrome://extensions and press the round arrow on Hammock.")
+	}
+	log.Printf("tabs: %d open, %d with an address, %d listed", r.Total, r.Seen, len(r.Tabs))
 	return r.Tabs, err
 }
 
@@ -416,7 +439,7 @@ func (b *extBrowser) Open(ua, url string) error {
 	b.hub.mu.Lock()
 	b.hub.onEvent = b.event
 	b.hub.mu.Unlock()
-	if _, err := b.hub.call(20*time.Second, extCmd{Op: "open", Fullscreen: b.cfg.Kiosk}); err != nil {
+	if _, err := b.hub.call(20*time.Second, extCmd{Op: "open", Fullscreen: b.cfg.Kiosk, Private: b.private}); err != nil {
 		return fmt.Errorf("Couldn't open a Chrome window on the PC: %v", err)
 	}
 	b.mu.Lock()

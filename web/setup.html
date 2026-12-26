@@ -40,6 +40,11 @@
       <p>Do this step at the PC: open <b>{{.Base}}/setup</b> in Chrome there.</p>
       {{end}}
     </div>
+    <div class="hide" id="privBox">
+      <h3 id="privTitle">Private window for web pages</h3>
+      <p id="privText"></p>
+      {{if .OnPC}}<button class="key hide" id="privShow">Show me the switch</button>{{end}}
+    </div>
   </section>
 
   <section class="step">
@@ -96,6 +101,20 @@ const extPoll = async () => {
   const f = document.getElementById('extFolder'); if (f) f.textContent = 'The folder: ' + j.folder;
 };
 extPoll(); setInterval(extPoll, 2000);
+// Web pages opened from the phone can use a private (Incognito) window.
+const privPoll = async () => {
+  const s = await fetch('/api/state', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+  const e = await fetch('/api/ext', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+  const box = document.getElementById('privBox'); if (!s || !e || !e.connected) { box.classList.add('hide'); return; }
+  box.classList.remove('hide');
+  document.getElementById('privText').textContent = s.private
+    ? 'On. Pages you open from the phone use a private window, so nothing is kept after you close them. Netflix and the others still use the normal window, where you are signed in.'
+    : 'Off. Pages you open from the phone use the normal Chrome window. To make them private, switch on “Allow in Incognito” for Hammock in Chrome.';
+  const b = document.getElementById('privShow'); if (b) b.classList.toggle('hide', !!s.private);
+};
+privPoll(); setInterval(privPoll, 3000);
+const privShow = document.getElementById('privShow');
+if (privShow) privShow.onclick = async () => { const r = await post('/api/ext/show?private=1', {}).catch(() => null); toast(r && r.ok ? 'Opened on the PC. Switch on “Allow in Incognito”.' : 'Couldn’t open Chrome'); };
 const extShow = document.getElementById('extShow');
 if (extShow) extShow.onclick = async () => { const r = await post('/api/ext/show', {}).catch(() => null); toast(r && r.ok ? 'Opened on the PC' : 'Couldn’t open Chrome'); };
 document.getElementById('save').onclick = async () => {

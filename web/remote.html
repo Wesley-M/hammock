@@ -40,6 +40,7 @@
       <label for="webInput">Or open any web page</label>
       <div><input id="webInput" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="Address or search"><button class="key go" type="submit">Open</button></div>
       <p class="fine hide" id="webLocked"></p>
+      <p class="fine hide" id="webPrivate"></p>
     </form>
     <div class="pick hide" id="tabsBox">
       <label>Or pick a tab that's open on the PC</label>
@@ -278,6 +279,8 @@ function render() {
   if (!((live || err) && other)) show($('typeBar'), false);
   show($('more'), !idle);
   show($('webLocked'), !paired);
+  show($('webPrivate'), paired && !!st);
+  $('webPrivate').textContent = st && st.private ? 'Opens in a private window. Nothing is kept when you close it.' : 'Opens in the normal Chrome window. For a private one, see “Private window” on the PC’s setup page.';
   $('webLocked').textContent = 'To unlock this, scan the code on the PC’s setup page with this phone once.';
 
   let title = '', text = '', go = '';

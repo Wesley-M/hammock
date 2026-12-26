@@ -441,6 +441,9 @@ func (p *Player) doLaunch(ctx context.Context, svc Service) error {
 	}
 	p.setPhase("opening", "")
 	b := p.browser()
+	if eb, ok := b.(*extBrowser); ok {
+		eb.private = svc.ID == "web" // nothing to be signed in to, so leave no trace
+	}
 	if err := b.Open(svc.UserAgent, svc.Home); err != nil {
 		return err
 	}

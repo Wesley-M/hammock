@@ -10,14 +10,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let running = false;
 // The tab Hammock controls. "owned" means Hammock opened its window, so
 // closing closes it; a tab that was taken over is only let go.
-let tabId = null, winId = null, owned = false, restored = false;
+let tabId = null, winId = null, owned = false, priv = false, restored = false;
 
 async function restore() {
   if (restored) return;
-  const s = await chrome.storage.session.get(['tabId', 'winId', 'owned']);
-  tabId = s.tabId ?? null; winId = s.winId ?? null; owned = !!s.owned; restored = true;
+  const s = await chrome.storage.session.get(['tabId', 'winId', 'owned', 'priv']);
+  tabId = s.tabId ?? null; winId = s.winId ?? null; owned = !!s.owned; priv = !!s.priv; restored = true;
 }
-const remember = () => chrome.storage.session.set({ tabId, winId, owned });
+const remember = () => chrome.storage.session.set({ tabId, winId, owned, priv });
+// Private windows need "Allow in Incognito" switched on for this extension.
+const canPrivate = () => new Promise((done) => chrome.extension.isAllowedIncognitoAccess(done));
 
 // The agent proves itself with a token. The first one seen is kept; anything
 // else answering on this port later is ignored. Clicking the extension's
@@ -47,29 +49,34 @@ async function attach() {
 // shut: also close a tab that was taken over (the phone asked to close it).
 async function letGo(shut) {
   const t = tabId, w = winId, mine = owned;
-  tabId = null; winId = null; owned = false; await remember();
+  tabId = null; winId = null; owned = false; priv = false; await remember();
   if (t != null) { try { await chrome.debugger.detach({ tabId: t }); } catch (e) {} }
   if (mine && w != null) { try { await chrome.windows.remove(w); } catch (e) {} }
   else if (shut && t != null) { try { await chrome.tabs.remove(t); } catch (e) {} }
 }
 
 async function open(c) {
+  // Web pages open in a private (Incognito) window when Chrome allows it;
+  // services open in the normal one, where you are signed in.
+  const wantPrivate = !!c.private && (await canPrivate());
+  if ((await tabAlive()) && owned && priv !== wantPrivate) await letGo(false);
   if (!(await tabAlive())) {
-    const win = await chrome.windows.create({ url: 'about:blank', focused: true, state: c.fullscreen ? 'fullscreen' : 'normal' });
-    winId = win.id; tabId = win.tabs[0].id; owned = true;
+    const win = await chrome.windows.create({ url: 'about:blank', focused: true, state: c.fullscreen ? 'fullscreen' : 'normal', incognito: wantPrivate });
+    winId = win.id; tabId = win.tabs[0].id; owned = true; priv = wantPrivate;
     await remember();
   } else {
     await chrome.windows.update(winId, { focused: true });
     await chrome.tabs.update(tabId, { active: true });
   }
   await attach();
-  return { ua: navigator.userAgent };
+  return { ua: navigator.userAgent, private: owned && priv };
 }
 
 // The pages open in this Chrome, for "take over a tab".
 async function tabs() {
   const all = await chrome.tabs.query({});
   return {
+    total: all.length, seen: all.filter((t) => !!t.url).length,
     tabs: all.filter((t) => /^https?:/.test(t.url || ''))
       .map((t) => ({ id: t.id, title: t.title || '', url: t.url, icon: /^https?:/.test(t.favIconUrl || '') ? t.favIconUrl : '', active: !!t.active, audible: !!t.audible, current: t.id === tabId })),
   };
@@ -78,7 +85,7 @@ async function tabs() {
 async function adopt(c) {
   const t = await chrome.tabs.get(c.tab);
   if (tabId !== t.id) await letGo(false);
-  tabId = t.id; winId = t.windowId; owned = false; await remember();
+  tabId = t.id; winId = t.windowId; owned = false; priv = !!t.incognito; await remember();
   await chrome.windows.update(winId, { focused: true });
   await chrome.tabs.update(tabId, { active: true });
   await attach();
@@ -130,7 +137,7 @@ async function loop() {
   try {
     for (;;) {
       await chrome.runtime.getPlatformInfo(); // keeps this worker awake while connected
-      const r = await fetch(BASE + '/ext/poll', { headers: HEAD, cache: 'no-store' });
+      const r = await fetch(BASE + '/ext/poll?id=' + chrome.runtime.id + '&private=' + ((await canPrivate()) ? 1 : 0), { headers: HEAD, cache: 'no-store' });
       if (!r.ok) throw new Error('agent said ' + r.status);
       const j = await r.json();
       if (!(await trusted(j.token))) { await sleep(5000); continue; }
