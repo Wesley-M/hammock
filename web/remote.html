@@ -33,7 +33,7 @@
   <section class="pad" id="pad" role="group" aria-label="Playback pad">
     <div class="zone" id="zl">
       <svg viewBox="0 0 24 24"><path d="M12 5a7.500 7.500 0 1 1-7.200 5.400"/><path d="M12.300 2 9 5l3.300 3"/></svg>
-      <small>10 sec</small>
+      <small id="zlText">10 sec</small>
     </div>
     <div class="zone mid" id="zm">
       <svg viewBox="0 0 24 24" id="icoPlay"><path class="solid" d="M8 5.300v13.400a.8.800 0 0 0 1.200.7l10.500-6.700a.8.800 0 0 0 0-1.400L9.200 4.600a.8.800 0 0 0-1.200.7z"/></svg>
@@ -41,10 +41,10 @@
     </div>
     <div class="zone" id="zr">
       <svg viewBox="0 0 24 24"><path d="M12 5a7.500 7.500 0 1 0 7.200 5.400"/><path d="M11.700 2 15 5l-3.300 3"/></svg>
-      <small>10 sec</small>
+      <small id="zrText">10 sec</small>
     </div>
     <p class="tip hide" id="tip">Slide sideways to scrub, up or down for volume</p>
-    <div class="over"><b id="overBig"></b><span id="overSmall"></span></div>
+    <div class="over"><b id="overBig"></b><div class="level" id="level"><i id="levelFill"></i></div><span id="overSmall"></span></div>
     <div class="say hide" id="say">
       <div class="dots hide" id="dots"><i></i><i></i><i></i><i></i></div>
       <h2 id="sayTitle"></h2>
@@ -63,7 +63,7 @@
 
   <section class="keys three hide" id="volRow">
     <button class="key big" data-cmd="volDown" aria-label="Volume down">−</button>
-    <button class="key" data-cmd="mute"><svg viewBox="0 0 24 24"><path d="M4 9.500h3l4.500-3.700v12.400L7 14.500H4z"/><path d="M15.500 9.200a4 4 0 0 1 0 5.600"/><path d="M18 6.800a7.500 7.500 0 0 1 0 10.400"/></svg>Mute</button>
+    <button class="key" data-cmd="mute"><svg viewBox="0 0 24 24"><path d="M4 9.500h3l4.500-3.700v12.400L7 14.500H4z"/><path d="M15.500 9.200a4 4 0 0 1 0 5.600"/><path d="M18 6.800a7.500 7.500 0 0 1 0 10.400"/></svg><span id="muteText">Mute</span></button>
     <button class="key big" data-cmd="volUp" aria-label="Volume up">+</button>
   </section>
 
@@ -121,7 +121,7 @@ let toastT; const toast = (msg) => { const t = $('toast'); t.textContent = msg; 
 const buzz = (ms) => { try { navigator.vibrate && navigator.vibrate(ms || 10); } catch (e) {} };
 
 const demoState = () => ({
-  playing: { service: S.id, serviceName: S.name, phase: 'playing', message: '', resumedAt: 1421, sleepAt: 0,
+  playing: { service: S.id, serviceName: S.name, phase: 'playing', message: '', resumedAt: 1421, sleepAt: 0, volume: 42, muted: false,
     video: { has: true, t: 1421 + (Date.now() / 1000 % 60), d: 2890, paused: false, title: 'The Bear: Forks' } },
   busy: { service: S.id, serviceName: S.name, phase: 'finding', message: '', resumedAt: -1, sleepAt: 0 },
   idle: { service: '', serviceName: '', phase: 'idle', message: '', resumedAt: -1, sleepAt: 0 },
@@ -140,7 +140,7 @@ async function post(path, body) {
   } catch (e) { toast('Can’t reach the PC'); return false; }
 }
 const send = (name, arg, key) => post('/api/cmd', { cmd: name, arg: arg || 0, key: key || '' });
-const cmd = (name, arg, key) => send(name, arg, key).then((ok) => { if (ok) setTimeout(poll, 250); return ok; });
+const cmd = (name, arg, key) => send(name, arg, key).then((ok) => { if (ok) setTimeout(poll, 90); return ok; });
 const launch = () => { sessionStorage.setItem('launched', '1'); return post('/api/launch', { service: S.id }).then(poll); };
 
 const BUSY = {
@@ -151,6 +151,25 @@ const BUSY = {
 };
 const ORDER = ['waking', 'opening', 'finding', 'starting'];
 let st = null, v = null, live = false, canStart = false, dragging = false, reached = true, optimistic = 0;
+// What the screen shows is kept here and changed the instant you touch
+// something; the PC's answer is only taken again once it has caught up.
+let clock = null, tHold = 0;          // { t, at, paused, d }
+let vol = -1, muted = false, volHold = 0;
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+const nowT = () => !clock ? 0 : clock.paused ? clock.t : clamp(clock.t + (Date.now() - clock.at) / 1000, 0, clock.d || Infinity);
+function drawTime() {
+  if (!clock || dragging || (g && g.mode === 'scrub')) return;
+  const t = nowT(), sc = $('scrub');
+  $('cur').textContent = fmt(t); sc.value = t; sc.style.setProperty('--p', (clock.d ? t / clock.d * 100 : 0) + '%');
+}
+const jump = (t) => { if (!clock) return; clock = { t: clamp(t, 0, clock.d ? clock.d - 1 : Infinity), at: Date.now(), paused: clock.paused, d: clock.d }; tHold = Date.now() + 1800; drawTime(); };
+let overT;
+function showOver(big, small, level, ms) {
+  $('overBig').textContent = big; $('overSmall').textContent = small;
+  show($('level'), level != null); if (level != null) $('levelFill').style.width = level + '%';
+  pad.classList.add('live'); clearTimeout(overT);
+  if (ms) overT = setTimeout(() => pad.classList.remove('live'), ms);
+}
 
 function render() {
   const mine = st && st.service === S.id;
@@ -196,10 +215,16 @@ function render() {
     $('sub').textContent = paused ? (at ? 'Paused · ' + at.toLowerCase() : 'Paused') : (at || 'Playing on the PC');
     $('dur').textContent = v.d ? fmt(v.d) : '';
     const sc = $('scrub');
-    if (!dragging) { sc.max = v.d || 100; sc.value = v.t; $('cur').textContent = fmt(v.t); sc.style.setProperty('--p', (v.d ? v.t / v.d * 100 : 0) + '%'); }
+    if (!dragging) sc.max = v.d || 100;
     sc.disabled = !v.d;
+    if (Date.now() > tHold) clock = { t: v.t, at: Date.now(), paused, d: v.d };
+    else if (clock) { if (clock.paused !== paused) clock = { t: nowT(), at: Date.now(), paused, d: v.d }; }
+    drawTime();
   } else if (live) { $('title').textContent = S.name; $('sub').textContent = 'Playing on the PC'; paused = false; }
   show($('icoPlay'), paused); show($('icoPause'), !paused);
+  if (!v) clock = null;
+  if (st && Date.now() > volHold) { vol = st.volume == null ? -1 : st.volume; muted = !!st.muted; }
+  $('muteText').textContent = muted ? 'Unmute' : 'Mute';
 
   const left = st && st.sleepAt ? Math.max(1, Math.round((st.sleepAt * 1000 - Date.now()) / 60000)) : 0;
   $('moreText').textContent = left ? 'More · screen off in ' + left + ' min' : 'More';
@@ -222,60 +247,106 @@ let g = null;
 const flash = (id) => { const z = $(id); z.classList.add('hit'); setTimeout(() => z.classList.remove('hit'), 220); };
 const endGesture = () => { pad.classList.remove('live'); g = null; };
 
+// Volume: the level on screen follows your finger; the PC gets the newest
+// value as fast as it can take it.
+let volBusy = false, volWant = null;
+const pushVol = (x) => {
+  volWant = x; if (volBusy) return; volBusy = true;
+  (async () => { while (volWant !== null) { const y = volWant; volWant = null; await send('volSet', y); } volBusy = false; })();
+};
+const setVol = (to, ms) => {
+  to = clamp(Math.round(to), 0, 100);
+  if (to !== vol || muted) { if (Math.floor(to / 5) !== Math.floor(vol / 5)) buzz(6); vol = to; muted = false; pushVol(vol); }
+  volHold = Date.now() + 2500;
+  showOver(vol + '%', 'Volume', vol, ms);
+};
+const stepVol = (dir) => {
+  if (vol >= 0) return setVol(vol + dir * 6, 900);
+  send(dir > 0 ? 'volUp' : 'volDown'); showOver(dir > 0 ? 'Louder' : 'Quieter', 'Volume', null, 700);
+};
+const toggleMute = () => {
+  muted = !muted; volHold = Date.now() + 2500; $('muteText').textContent = muted ? 'Unmute' : 'Mute';
+  showOver(muted ? 'Muted' : 'Sound on', vol >= 0 && !muted ? vol + '%' : '', vol >= 0 ? (muted ? 0 : vol) : null, 900);
+  send('mute');
+};
+
+// Taps on the sides add up while you keep tapping: 10, 20, 30 seconds.
+const acc = { zl: 0, zr: 0 }, accT = {};
+const tapSeek = (id, dir) => {
+  acc[id] += 10; $(id + 'Text').textContent = (dir < 0 ? '−' : '+') + acc[id] + ' sec';
+  clearTimeout(accT[id]); accT[id] = setTimeout(() => { acc[id] = 0; $(id + 'Text').textContent = '10 sec'; }, 900);
+  flash(id); jump(nowT() + dir * 10); send('seekBy', dir * 10);
+};
+
 pad.addEventListener('pointerdown', (e) => {
   try { pad.setPointerCapture(e.pointerId); } catch (err) {}
-  g = { x: e.clientX, y: e.clientY, mode: '', t0: v ? v.t : 0, delta: 0, steps: 0 };
+  g = { x: e.clientX, y: e.clientY, mode: '', t0: nowT(), v0: vol, delta: 0, steps: 0 };
 });
 pad.addEventListener('pointermove', (e) => {
   if (!g || !live) return;
   const dx = e.clientX - g.x, dy = e.clientY - g.y;
   if (!g.mode) {
-    if (Math.abs(dx) > 22 && Math.abs(dx) > Math.abs(dy) * 1.2) g.mode = 'scrub';
-    else if (Math.abs(dy) > 22 && Math.abs(dy) > Math.abs(dx) * 1.2) g.mode = 'vol';
+    if (Math.abs(dx) > 18 && Math.abs(dx) > Math.abs(dy) * 1.2) g.mode = 'scrub';
+    else if (Math.abs(dy) > 18 && Math.abs(dy) > Math.abs(dx) * 1.2) g.mode = 'vol';
     else return;
-    pad.classList.add('live'); buzz();
+    buzz();
   }
   if (g.mode === 'scrub') {
     g.delta = Math.round(dx / pad.clientWidth * SPAN);
     const sign = g.delta < 0 ? '−' : '+';
-    if (v && v.d) {
-      g.target = Math.min(Math.max(0, g.t0 + g.delta), v.d - 1);
-      $('overBig').textContent = fmt(g.target);
-      $('overSmall').textContent = sign + fmt(Math.abs(g.delta)) + ' · let go to jump';
-    } else { $('overBig').textContent = sign + fmt(Math.abs(g.delta)); $('overSmall').textContent = 'Let go to jump'; }
+    if (clock && clock.d) {
+      g.target = clamp(g.t0 + g.delta, 0, clock.d - 1);
+      showOver(fmt(g.target), sign + fmt(Math.abs(g.delta)), g.target / clock.d * 100);
+    } else showOver(sign + fmt(Math.abs(g.delta)), 'Let go to jump', null);
+  } else if (g.v0 >= 0) {
+    // the pad's height is the whole range
+    setVol(g.v0 - dy / (pad.clientHeight * 0.85) * 100);
   } else {
     const steps = Math.trunc(-dy / VOL_STEP);
     while (g.steps < steps) { g.steps++; send('volUp'); buzz(6); }
     while (g.steps > steps) { g.steps--; send('volDown'); buzz(6); }
-    $('overBig').textContent = g.steps > 0 ? 'Louder' : g.steps < 0 ? 'Quieter' : 'Volume';
-    $('overSmall').textContent = 'Slide up or down';
+    showOver(g.steps > 0 ? '+' + g.steps : g.steps < 0 ? '−' + -g.steps : '0', 'Volume', null);
   }
 });
 pad.addEventListener('pointerup', (e) => {
   if (!g) return;
-  const was = g; endGesture();
-  if (was.mode === 'scrub') { if (was.delta) { buzz(); v && v.d ? cmd('seekTo', was.target) : cmd('seekBy', was.delta); } return; }
-  if (was.mode === 'vol') return;
+  const was = g; g = null;
+  if (was.mode === 'scrub') {
+    pad.classList.remove('live');
+    if (was.delta) { buzz(); if (clock && clock.d) { jump(was.target); cmd('seekTo', was.target); } else cmd('seekBy', was.delta); }
+    return;
+  }
+  if (was.mode === 'vol') { clearTimeout(overT); overT = setTimeout(() => pad.classList.remove('live'), 500); return; }
   buzz();
   if (!live) { if (canStart) launch(); return; }
   const r = pad.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width;
-  if (fx < 0.32) { flash('zl'); cmd('seekBy', -10); }
-  else if (fx > 0.68) { flash('zr'); cmd('seekBy', 10); }
+  if (fx < 0.32) tapSeek('zl', -1);
+  else if (fx > 0.68) tapSeek('zr', 1);
   else {
     // Flip the icon at once; the PC confirms on the next poll.
     const toPaused = $('icoPlay').classList.contains('hide');
-    show($('icoPlay'), toPaused); show($('icoPause'), !toPaused); optimistic = Date.now() + 900;
+    show($('icoPlay'), toPaused); show($('icoPause'), !toPaused); optimistic = Date.now() + 1200;
+    if (clock) clock = { t: nowT(), at: Date.now(), paused: toPaused, d: clock.d };
     flash('zm'); cmd('toggle');
   }
 });
 pad.addEventListener('pointercancel', endGesture);
 
 // ---- keys ----
-document.addEventListener('pointerdown', (e) => { if (e.target.closest('.key')) buzz(); });
-document.querySelectorAll('[data-cmd]').forEach((b) => b.onclick = () => cmd(b.dataset.cmd));
+// Keys on the main screen act the moment they are touched, not on release.
+const LOCAL = { volUp: () => stepVol(1), volDown: () => stepVol(-1), mute: toggleMute };
+document.addEventListener('pointerdown', (e) => {
+  const k = e.target.closest('.key'); if (!k) return;
+  buzz(); k.classList.add('hit'); setTimeout(() => k.classList.remove('hit'), 180);
+});
+document.querySelectorAll('[data-cmd]').forEach((b) => {
+  const act = () => (LOCAL[b.dataset.cmd] || (() => cmd(b.dataset.cmd)))();
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); act(); });
+  b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } });
+});
 document.querySelectorAll('[data-key]').forEach((b) => b.onclick = () => cmd('key', 0, b.dataset.key));
 $('scrub').oninput = () => { dragging = true; const sc = $('scrub'); $('cur').textContent = fmt(sc.value); sc.style.setProperty('--p', (sc.value / sc.max * 100) + '%'); };
-$('scrub').onchange = () => cmd('seekTo', +$('scrub').value).then(() => setTimeout(() => { dragging = false; }, 600));
+$('scrub').onchange = () => { const t = +$('scrub').value; dragging = false; jump(t); cmd('seekTo', t); };
 
 const sheet = $('sheet');
 const openSheet = (on) => { sheet.classList.toggle('open', on); sheet.setAttribute('aria-hidden', on ? 'false' : 'true'); };
@@ -319,6 +390,7 @@ wake();
     if (!busy && !playing && (idle || !sessionStorage.getItem('launched'))) launch();
   }
   setInterval(() => { if (!document.hidden) poll(); }, 1000);
+  setInterval(drawTime, 250);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { wake(); poll(); } });
 })();
 </script>

@@ -40,6 +40,8 @@ type State struct {
 	Cast        bool        `json:"cast"`
 	ResumedAt   float64     `json:"resumedAt"` // seconds, -1 when unknown
 	SleepAt     int64       `json:"sleepAt"`   // unix seconds, 0 when no timer
+	Volume      int         `json:"volume"`    // 0-100, -1 when unknown
+	Muted       bool        `json:"muted"`
 	Video       *VideoState `json:"video,omitempty"`
 }
 
@@ -76,6 +78,16 @@ type Player struct {
 	resumedAt    float64
 	userPaused   bool
 	launchCancel context.CancelFunc
+	launchedAt   time.Time
+
+	volMu    sync.Mutex
+	vol      int
+	volMuted bool
+	volKnown bool
+	volBusy  bool
+	volAt    time.Time
+	volSetAt time.Time
+
 	br           Browser
 	hub          *ExtHub
 	videoFrame   frame // where the video is when it isn't the top page
@@ -141,8 +153,22 @@ func (p *Player) shutdownBrowser() {
 }
 
 // eval runs one of the inject.js helpers in the page and decodes its result.
+// The helpers stay in the page once loaded, so most calls send one short line.
 func (p *Player) eval(b Browser, f frame, expr string, out any) error {
-	return b.Eval(f, injectJS+"\n"+expr, out)
+	var raw json.RawMessage
+	if err := b.Eval(f, `typeof __h === "undefined" ? "__h?" : (`+expr+`)`, &raw); err != nil {
+		return err
+	}
+	if string(raw) == `"__h?"` {
+		raw = nil
+		if err := b.Eval(f, injectJS+"\n"+expr, &raw); err != nil {
+			return err
+		}
+	}
+	if out == nil || len(raw) == 0 {
+		return nil
+	}
+	return json.Unmarshal(raw, out)
 }
 
 func js(fn string, args ...any) string {
@@ -237,7 +263,14 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 
 func (p *Player) doLaunch(ctx context.Context, svc Service) error {
 	platWake()
-	if !svc.NoSettle && p.cfg.SettleSeconds > 0 {
+	hasRail := false
+	for _, st := range svc.Steps {
+		hasRail = hasRail || st.Op == "rail"
+	}
+	p.mu.Lock()
+	p.launchedAt = time.Now()
+	p.mu.Unlock()
+	if !svc.NoSettle && !hasRail && p.cfg.SettleSeconds > 0 {
 		// Give the phone app time to save where you stopped.
 		if !sleepCtx(ctx, time.Duration(p.cfg.SettleSeconds*float64(time.Second))) {
 			return nil
@@ -301,7 +334,7 @@ func (p *Player) poll(ctx context.Context, b Browser, timeout time.Duration, exp
 		if err := p.eval(b, "", expr, &pt); err == nil && pt.Found {
 			return pt, true
 		}
-		if time.Now().After(deadline) || !b.Alive() || !sleepCtx(ctx, 700*time.Millisecond) {
+		if time.Now().After(deadline) || !b.Alive() || !sleepCtx(ctx, 300*time.Millisecond) {
 			return pt, false
 		}
 	}
@@ -328,13 +361,21 @@ func (p *Player) runStep(ctx context.Context, b Browser, svc Service, st Step) e
 				lastPick = time.Now()
 				deadline = deadline.Add(8 * time.Second)
 			}
-			if time.Now().After(deadline) || !b.Alive() || !sleepCtx(ctx, 700*time.Millisecond) {
+			if time.Now().After(deadline) || !b.Alive() || !sleepCtx(ctx, 300*time.Millisecond) {
 				var login bool
 				if err := p.eval(b, "", js("login"), &login); err == nil && login {
 					return fmt.Errorf("%s is asking you to sign in. Sign in once on the PC; it stays signed in after that.", svc.Name)
 				}
 				return fmt.Errorf("Couldn't find “Continue Watching” on %s. Check the PC is signed in and the right profile is picked.", svc.Name)
 			}
+		}
+		// The phone needs a moment to save where you stopped. That time has
+		// usually passed by now, because the page was loading meanwhile.
+		p.mu.Lock()
+		wait := time.Duration(p.cfg.SettleSeconds*float64(time.Second)) - time.Since(p.launchedAt)
+		p.mu.Unlock()
+		if !svc.NoSettle && wait > 0 && !sleepCtx(ctx, wait) {
+			return nil
 		}
 		if st.Open != "" {
 			// The tile only names the title; build the address that plays it.
@@ -450,7 +491,7 @@ func (p *Player) waitVideo(ctx context.Context, b Browser, svc Service, timeout 
 		if time.Now().After(deadline) {
 			return st, fmt.Errorf("Opened %s but playback didn't start. Use the arrows below or try again.", svc.Name)
 		}
-		if !sleepCtx(ctx, 700*time.Millisecond) {
+		if !sleepCtx(ctx, 300*time.Millisecond) {
 			return st, ctx.Err()
 		}
 	}
@@ -469,9 +510,22 @@ func (p *Player) Command(c Cmd) error {
 	case "sleep":
 		p.setSleep(c.Arg)
 		return nil
-	case "volUp", "volDown", "mute":
-		dir := map[string]int{"volUp": 1, "volDown": -1, "mute": 0}[c.Name]
-		if platVolume(dir) {
+	case "volUp", "volDown", "mute", "volSet":
+		if level, muted, ok := p.systemVolume(true); ok {
+			switch c.Name {
+			case "volUp":
+				level, muted = level+6, false
+			case "volDown":
+				level, muted = level-6, false
+			case "volSet":
+				level, muted = int(math.Round(c.Arg)), false
+			case "mute":
+				muted = !muted
+			}
+			p.setSystemVolume(min(100, max(0, level)), muted)
+			return nil
+		}
+		if dir, ok := map[string]int{"volUp": 1, "volDown": -1, "mute": 0}[c.Name]; ok && platVolumeKeys(dir) {
 			return nil
 		}
 	}
@@ -488,9 +542,14 @@ func (p *Player) Command(c Cmd) error {
 		Paused bool `json:"paused"`
 	}
 	video := func(name string, arg float64) bool {
-		vf, _ := p.videoState(b)
+		p.mu.Lock()
+		vf := p.videoFrame
+		p.mu.Unlock()
 		r.Ok = false
-		_ = p.eval(b, vf, js("cmd", name, arg, svc.Seek), &r)
+		if err := p.eval(b, vf, js("cmd", name, arg, svc.Seek), &r); err != nil || !r.Ok {
+			vf, _ = p.videoState(b)
+			_ = p.eval(b, vf, js("cmd", name, arg, svc.Seek), &r)
+		}
 		p.mu.Lock()
 		p.cached = nil
 		p.mu.Unlock()
@@ -526,6 +585,9 @@ func (p *Player) Command(c Cmd) error {
 			return errors.New("Can't jump to a time on this player; use the skip buttons")
 		}
 		return nil
+	case "volSet":
+		video("volTo", c.Arg/100)
+		return nil
 	case "volUp":
 		video("volBy", 0.1)
 		return nil
@@ -549,6 +611,68 @@ func (p *Player) Command(c Cmd) error {
 		return b.Click(pt.X, pt.Y)
 	}
 	return fmt.Errorf("unknown command %q", c.Name)
+}
+
+// systemVolume returns the computer's volume. The answer is remembered for a
+// few seconds; wait says whether to read it now when nothing is remembered.
+func (p *Player) systemVolume(wait bool) (level int, muted, ok bool) {
+	p.volMu.Lock()
+	fresh := time.Since(p.volAt) < 4*time.Second
+	level, muted, ok = p.vol, p.volMuted, p.volKnown
+	asked := !p.volAt.IsZero()
+	p.volMu.Unlock()
+	if fresh || (asked && !ok) {
+		return
+	}
+	read := func() (int, bool, bool) {
+		l, m, k := platVolumeGet()
+		p.volMu.Lock()
+		// A change made from the remote meanwhile is newer than this reading.
+		if time.Since(p.volSetAt) > 2*time.Second {
+			p.vol, p.volMuted, p.volKnown = l, m, k
+		}
+		p.volAt = time.Now()
+		l, m, k = p.vol, p.volMuted, p.volKnown
+		p.volMu.Unlock()
+		return l, m, k
+	}
+	if wait && !asked {
+		return read()
+	}
+	p.volMu.Lock()
+	p.volAt = time.Now()
+	p.volMu.Unlock()
+	go read()
+	return
+}
+
+// setSystemVolume remembers the new level at once and applies it in the
+// background; only the latest request is applied.
+func (p *Player) setSystemVolume(level int, muted bool) {
+	p.volMu.Lock()
+	p.vol, p.volMuted, p.volKnown = level, muted, true
+	p.volAt, p.volSetAt = time.Now(), time.Now()
+	busy := p.volBusy
+	p.volBusy = true
+	p.volMu.Unlock()
+	if busy {
+		return
+	}
+	go func() {
+		for {
+			p.volMu.Lock()
+			l, m := p.vol, p.volMuted
+			p.volMu.Unlock()
+			platVolumeSet(l, m)
+			p.volMu.Lock()
+			if p.vol == l && p.volMuted == m {
+				p.volBusy = false
+				p.volMu.Unlock()
+				return
+			}
+			p.volMu.Unlock()
+		}
+	}()
 }
 
 // stop pauses first so the site saves the position, then closes the window.
@@ -603,13 +727,16 @@ func (p *Player) State() State {
 	p.mu.Lock()
 	s := State{
 		Service: p.svc.ID, ServiceName: p.svc.Name, Cast: p.svc.Cast,
-		Phase: p.phase, Message: p.msg, ResumedAt: p.resumedAt,
+		Phase: p.phase, Message: p.msg, ResumedAt: p.resumedAt, Volume: -1,
 	}
 	if !p.sleepAt.IsZero() {
 		s.SleepAt = p.sleepAt.Unix()
 	}
 	cached, fresh := p.cached, time.Since(p.cachedAt) < 600*time.Millisecond
 	p.mu.Unlock()
+	if level, muted, ok := p.systemVolume(false); ok {
+		s.Volume, s.Muted = level, muted
+	}
 
 	b := p.live()
 	if b == nil {
@@ -624,6 +751,9 @@ func (p *Player) State() State {
 	}
 	if cached.Has {
 		s.Video = cached
+		if s.Volume < 0 {
+			s.Volume, s.Muted = int(math.Round(cached.Vol*100)), cached.Muted
+		}
 	}
 	return s
 }

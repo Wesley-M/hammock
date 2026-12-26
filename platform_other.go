@@ -3,10 +3,14 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
+	"sync"
 )
 
 // Non-Windows builds exist for development: everything about Chrome works
@@ -26,7 +30,43 @@ func platDisplayOff() {
 	}
 }
 
-func platVolume(dir int) bool { return false }
+var volMu sync.Mutex
+
+func osa(script string) (string, error) {
+	out, err := exec.Command("osascript", "-e", script).Output()
+	return strings.TrimSpace(string(out)), err
+}
+
+// platVolumeGet reads the computer's own volume (0-100) and mute.
+func platVolumeGet() (level int, muted bool, ok bool) {
+	if runtime.GOOS != "darwin" || os.Getenv("HAMMOCK_NO_VOLUME") != "" {
+		return 0, false, false
+	}
+	volMu.Lock()
+	defer volMu.Unlock()
+	out, err := osa(`set s to get volume settings
+return ((output volume of s) as text) & "," & ((output muted of s) as text)`)
+	parts := strings.Split(out, ",")
+	if err != nil || len(parts) != 2 {
+		return 0, false, false
+	}
+	level, err = strconv.Atoi(strings.TrimSpace(parts[0]))
+	return level, strings.TrimSpace(parts[1]) == "true", err == nil
+}
+
+// platVolumeSet sets the computer's volume and mute.
+func platVolumeSet(level int, muted bool) bool {
+	if runtime.GOOS != "darwin" || os.Getenv("HAMMOCK_NO_VOLUME") != "" {
+		return false
+	}
+	volMu.Lock()
+	defer volMu.Unlock()
+	_, err := osa(fmt.Sprintf("set volume output volume %d\nset volume output muted %t", level, muted))
+	return err == nil
+}
+
+// platVolumeKeys is the fallback where the volume can't be read.
+func platVolumeKeys(dir int) bool { return false }
 
 func hideWindow(cmd *exec.Cmd) {}
 

@@ -57,8 +57,9 @@ func platDisplayOff() {
 	procPostMessage.Call(hwndBroadcast, wmSysCommand, scMonitorPower, 2)
 }
 
-// platVolume presses the system volume keys: +1 up, -1 down, 0 mute.
-func platVolume(dir int) bool {
+// platVolumeKeys presses the system volume keys: +1 up, -1 down, 0 mute.
+// It is the fallback when the volume can't be read.
+func platVolumeKeys(dir int) bool {
 	vk := map[int]uintptr{0: 0xAD, -1: 0xAE, 1: 0xAF}[dir]
 	n := 2 // each press is 2%
 	if dir == 0 {

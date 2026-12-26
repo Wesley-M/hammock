@@ -47,8 +47,8 @@ button, .btn { appearance: none; border: 0; margin: 0; padding: 0; background: n
   background: var(--key); color: var(--text); font-weight: 500; font-size: 17px;
   transition: background-color 140ms ease, transform 100ms ease;
 }
-.key:active, .key.on { background: var(--key-on); }
-.key:active { transform: scale(0.97); }
+.key:active, .key.on, .key.hit { background: var(--key-on); }
+.key:active, .key.hit { transform: scale(0.96); }
 a.key { text-decoration: none; }
 .key svg { width: 24px; height: 24px; color: var(--soft); }
 .key.go { background: var(--text); color: var(--black); font-weight: 600; }
@@ -101,7 +101,9 @@ body.rest .pad .zone { opacity: 0.45; }
 .pad .over { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px; background: var(--pad); pointer-events: none; opacity: 0; transition: opacity 140ms ease; }
 .pad.live .over { opacity: 1; }
 .pad .over b { font-size: 56px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
-.pad .over span { font-size: 17px; color: var(--soft); }
+.pad .over span { font-size: 17px; color: var(--soft); min-height: 1.4em; }
+.pad .level { width: min(72%, 280px); height: 14px; border-radius: 7px; background: var(--key-on); overflow: hidden; margin: 14px 0 8px; }
+.pad .level i { display: block; height: 100%; width: 0; border-radius: 7px; background: var(--accent); transition: width 60ms linear; }
 
 /* when there is nothing to control, the whole pad is one message or one button */
 .pad .say { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; gap: 10px; padding: 24px; pointer-events: none; }

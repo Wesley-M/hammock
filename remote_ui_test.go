@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -25,7 +26,7 @@ func (r *recorder) Command(c Cmd) error {
 	return nil
 }
 func (r *recorder) State() State {
-	return State{Service: "netflix", ServiceName: "Netflix", Phase: "playing", ResumedAt: 600,
+	return State{Service: "netflix", ServiceName: "Netflix", Phase: "playing", ResumedAt: 600, Volume: 40,
 		Video: &VideoState{Has: true, T: 600, D: 2400, Title: "A Show"}}
 }
 func (r *recorder) take() []Cmd {
@@ -99,18 +100,27 @@ func TestRemotePadGestures(t *testing.T) {
 		t.Errorf("slide right should jump to about 12:30, sent %+v", got)
 	}
 
-	drag(0.5, 0.8, 0.5, 0.2)
+	// Sliding up raises the volume from where it was (40), sliding down lowers it.
+	drag(0.5, 0.8, 0.5, 0.5)
 	got = rec.take()
-	if len(got) < 2 {
-		t.Fatalf("slide up should raise the volume a few steps, sent %+v", got)
+	if len(got) == 0 {
+		t.Fatal("slide up sent nothing")
 	}
 	for _, c := range got {
-		if c.Name != "volUp" {
-			t.Errorf("slide up sent %s", c.Name)
+		if c.Name != "volSet" || c.Arg <= 40 {
+			t.Errorf("slide up sent %+v", c)
 		}
 	}
-	drag(0.5, 0.2, 0.5, 0.8)
-	if got = rec.take(); len(got) < 2 || got[0].Name != "volDown" {
+	if last := got[len(got)-1].Arg; last < 65 || last > 85 {
+		t.Errorf("a third of the pad should add about 35 points, ended at %v", last)
+	}
+	var shown string
+	_ = browser.eval(b, "", `document.getElementById('overBig').textContent`, &shown)
+	if !strings.HasSuffix(shown, "%") {
+		t.Errorf("the pad should show the level while sliding, shows %q", shown)
+	}
+	drag(0.5, 0.2, 0.5, 0.5)
+	if got = rec.take(); len(got) == 0 || got[len(got)-1].Name != "volSet" || got[len(got)-1].Arg >= 75 {
 		t.Errorf("slide down should lower the volume, sent %+v", got)
 	}
 }

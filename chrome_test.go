@@ -95,6 +95,7 @@ func chromePlayer(t *testing.T, services ...Service) *Player {
 	}
 	t.Setenv("HAMMOCK_DATA", t.TempDir())
 	t.Setenv("HAMMOCK_NO_DISPLAY", "1")
+	t.Setenv("HAMMOCK_NO_VOLUME", "1")
 	cfg := loadConfig()
 	cfg.Headless, cfg.SettleSeconds = true, 0
 	p := NewPlayer(cfg, &RuleStore{rules: &Rules{Version: 1, Services: services}, source: "test"})

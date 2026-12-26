@@ -104,8 +104,20 @@
       case 'toggle': if (v.paused) { play(); paused = false; } else { pause(); paused = true; } break;
       case 'seekBy': ok = seek(v.currentTime + arg); break;
       case 'seekTo': ok = seek(arg); break;
-      case 'volBy': v.muted = false; v.volume = Math.min(1, Math.max(0, v.volume + arg)); break;
-      case 'mute': v.muted = !v.muted; break;
+      case 'volBy': {
+        const to = Math.min(1, Math.max(0, v.volume + arg));
+        // Netflix's player puts its own volume back unless told through its API.
+        if (nf && nf.setVolume) { try { nf.setMuted(false); nf.setVolume(to); break; } catch (e) {} }
+        v.muted = false; v.volume = to; break;
+      }
+      case 'volTo': {
+        const to = Math.min(1, Math.max(0, arg));
+        if (nf && nf.setVolume) { try { nf.setMuted(false); nf.setVolume(to); break; } catch (e) {} }
+        v.muted = false; v.volume = to; break;
+      }
+      case 'mute':
+        if (nf && nf.setMuted) { try { nf.setMuted(!v.muted); break; } catch (e) {} }
+        v.muted = !v.muted; break;
       default: ok = false;
     }
     return { ok, paused };
@@ -149,8 +161,10 @@
       }
     }
     const el = document.scrollingElement || document.documentElement;
-    if (el.scrollTop + innerHeight >= el.scrollHeight - 4) scrollTo(0, 0);
-    else scrollBy(0, innerHeight * 0.8);
+    if (el.scrollTop + innerHeight >= el.scrollHeight - 4) {
+      h.atBottom = (h.atBottom || 0) + 1;
+      if (h.atBottom >= 5) { h.atBottom = 0; scrollTo(0, 0); }
+    } else { h.atBottom = 0; scrollBy(0, innerHeight * 0.9); }
     return none({ heads: heads.length });
   };
 
