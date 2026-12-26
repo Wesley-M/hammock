@@ -13,7 +13,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -401,22 +400,11 @@ func (b *extBrowser) cdp(f frame, method string, params any, out any) error {
 // startChrome opens the everyday Chrome when it isn't running, so its
 // extension can connect.
 func startChrome(cfg *Config) error {
-	exe := cfg.ChromePath
-	if exe == "" {
-		exe = findChrome()
-	}
+	exe := chromeExe(cfg)
 	if exe == "" {
 		return errors.New("Chrome isn't installed on this PC")
 	}
-	// The second switch hides Chrome's "Hammock started debugging this
-	// browser" bar. Chrome only honours it when it is given at start, so
-	// the bar is gone whenever Hammock is the one that opens Chrome.
-	cmd := exec.Command(exe, "--autoplay-policy=no-user-gesture-required", "--silent-debugger-extension-api")
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	go func() { _ = cmd.Wait() }()
-	return nil
+	return launchChrome(exe)
 }
 
 func (b *extBrowser) Open(ua, url string) error {

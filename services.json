@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "services": [
     {
       "id": "netflix",
@@ -19,16 +19,16 @@
       "steps": [
         {
           "op": "rail",
-          "text": "continue watching|continuar assistindo|continuar a ver|seguir viendo",
+          "text": "continuer [àa] regarder|continuer de regarder|poursuivre la lecture|reprendre avec|reprendre la lecture|continuar viendo|weiterschauen|weiter ansehen|continua a guardare|continue watching|continuar assistindo|continuar a ver|seguir viendo",
           "link": "(?:jbv=|/watch/)(\\d+)",
           "timeout": 25,
           "open": "https://www.netflix.com/watch/$1"
         }
       ],
-      "resumeText": "^(resume|retomar|continuar|play|assistir)\\b",
-      "skipText": "skip intro|skip recap|pular abertura|pular introdução|pular resumo|pular recapitulação",
-      "nextText": "next episode|próximo episódio",
-      "stillWatchingText": "continue watching|continuar assistindo|keep watching|^play$|^assistir$"
+      "resumeText": "^(reprendre|continuer|lecture|lire|regarder|reanudar|ver ahora|fortsetzen|weiter|riprendi|guarda|resume|retomar|continuar|play|assistir)\\b",
+      "skipText": "passer l.intro|ignorer l.intro|passer l.introduction|ignorer l.introduction|passer le r[ée]cap|passer le r[ée]sum[ée]|passer le g[ée]n[ée]rique|ignorer le r[ée]cap|saltar intro|omitir intro|saltar introducci[oó]n|omitir resumen|intro [üu]berspringen|r[üu]ckblick [üu]berspringen|salta intro|skip intro|skip recap|pular abertura|pular introdução|pular resumo|pular recapitulação",
+      "nextText": "[ée]pisode suivant|prochain [ée]pisode|siguiente episodio|n[äa]chste folge|episodio successivo|next episode|próximo episódio",
+      "stillWatchingText": "continuer [àa] regarder|continuer la lecture|seguir viendo|continua a guardare|continue watching|continuar assistindo|keep watching|^play$|^assistir$"
     },
     {
       "id": "hbo",
@@ -49,14 +49,14 @@
       "steps": [
         {
           "op": "rail",
-          "text": "continue watching|continuar assistindo|continue assistindo|seguir viendo",
+          "text": "continuer [àa] regarder|continuer de regarder|poursuivre la lecture|reprendre avec|reprendre la lecture|continuar viendo|weiterschauen|weiter ansehen|continua a guardare|continue watching|continuar assistindo|continue assistindo|seguir viendo",
           "timeout": 25
         }
       ],
-      "resumeText": "^(resume|retomar|continuar|continue|play|assistir|reproduzir)\\b",
-      "skipText": "skip intro|skip recap|pular abertura|pular introdução|pular resumo",
-      "nextText": "next episode|próximo episódio",
-      "stillWatchingText": "continue watching|continuar assistindo|keep watching|still here"
+      "resumeText": "^(reprendre|continuer|lecture|lire|regarder|reanudar|ver ahora|fortsetzen|weiter|riprendi|guarda|resume|retomar|continuar|continue|play|assistir|reproduzir)\\b",
+      "skipText": "passer l.intro|ignorer l.intro|passer l.introduction|ignorer l.introduction|passer le r[ée]cap|passer le r[ée]sum[ée]|passer le g[ée]n[ée]rique|ignorer le r[ée]cap|saltar intro|omitir intro|saltar introducci[oó]n|omitir resumen|intro [üu]berspringen|r[üu]ckblick [üu]berspringen|salta intro|skip intro|skip recap|pular abertura|pular introdução|pular resumo",
+      "nextText": "[ée]pisode suivant|prochain [ée]pisode|siguiente episodio|n[äa]chste folge|episodio successivo|next episode|próximo episódio",
+      "stillWatchingText": "continuer [àa] regarder|continuer la lecture|seguir viendo|continua a guardare|continue watching|continuar assistindo|keep watching|still here"
     },
     {
       "id": "disney",
@@ -77,14 +77,14 @@
       "steps": [
         {
           "op": "rail",
-          "text": "continue watching|continuar assistindo|continue assistindo|seguir viendo",
+          "text": "continuer [àa] regarder|continuer de regarder|poursuivre la lecture|reprendre avec|reprendre la lecture|continuar viendo|weiterschauen|weiter ansehen|continua a guardare|continue watching|continuar assistindo|continue assistindo|seguir viendo",
           "timeout": 25
         }
       ],
-      "resumeText": "^(resume|retomar|continuar|continue|play|assistir|reproduzir)\\b",
-      "skipText": "skip intro|skip recap|pular abertura|pular introdução|pular resumo",
-      "nextText": "next episode|próximo episódio",
-      "stillWatchingText": "continue watching|continuar assistindo|keep watching"
+      "resumeText": "^(reprendre|continuer|lecture|lire|regarder|reanudar|ver ahora|fortsetzen|weiter|riprendi|guarda|resume|retomar|continuar|continue|play|assistir|reproduzir)\\b",
+      "skipText": "passer l.intro|ignorer l.intro|passer l.introduction|ignorer l.introduction|passer le r[ée]cap|passer le r[ée]sum[ée]|passer le g[ée]n[ée]rique|ignorer le r[ée]cap|saltar intro|omitir intro|saltar introducci[oó]n|omitir resumen|intro [üu]berspringen|r[üu]ckblick [üu]berspringen|salta intro|skip intro|skip recap|pular abertura|pular introdução|pular resumo",
+      "nextText": "[ée]pisode suivant|prochain [ée]pisode|siguiente episodio|n[äa]chste folge|episodio successivo|next episode|próximo episódio",
+      "stillWatchingText": "continuer [àa] regarder|continuer la lecture|seguir viendo|continua a guardare|continue watching|continuar assistindo|keep watching"
     },
     {
       "id": "crunchyroll",
@@ -105,16 +105,16 @@
       "steps": [
         {
           "op": "rail",
-          "text": "continue watching|continue assistindo|continuar assistindo|seguir viendo",
+          "text": "continuer [àa] regarder|continuer de regarder|poursuivre la lecture|reprendre avec|reprendre la lecture|continuar viendo|weiterschauen|weiter ansehen|continua a guardare|continue watching|continue assistindo|continuar assistindo|seguir viendo",
           "link": "/watch/",
           "nav": true,
           "timeout": 25
         }
       ],
-      "resumeText": "^(resume|retomar|continuar|continue|play|assistir)\\b",
-      "skipText": "skip intro|skip opening|skip recap|pular abertura|pular introdução|pular recapitulação",
-      "nextText": "next episode|próximo episódio",
-      "stillWatchingText": "continue watching|continue assistindo|keep watching"
+      "resumeText": "^(reprendre|continuer|lecture|lire|regarder|reanudar|ver ahora|fortsetzen|weiter|riprendi|guarda|resume|retomar|continuar|continue|play|assistir)\\b",
+      "skipText": "passer l.intro|ignorer l.intro|passer l.introduction|ignorer l.introduction|passer le r[ée]cap|passer le r[ée]sum[ée]|passer le g[ée]n[ée]rique|ignorer le r[ée]cap|saltar intro|omitir intro|saltar introducci[oó]n|omitir resumen|intro [üu]berspringen|r[üu]ckblick [üu]berspringen|salta intro|skip intro|skip opening|skip recap|pular abertura|pular introdução|pular recapitulação",
+      "nextText": "[ée]pisode suivant|prochain [ée]pisode|siguiente episodio|n[äa]chste folge|episodio successivo|next episode|próximo episódio",
+      "stillWatchingText": "continuer [àa] regarder|continuer la lecture|seguir viendo|continua a guardare|continue watching|continue assistindo|keep watching"
     },
     {
       "id": "youtube",

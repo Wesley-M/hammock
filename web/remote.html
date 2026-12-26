@@ -58,6 +58,13 @@
     </div>
   </section>
 
+  <!-- a service is asking who's watching -->
+  <section class="start hide" id="who">
+    <h1 id="whoTitle">Who's watching?</h1>
+    <div class="rows" id="whoRows"></div>
+    <p class="fine">Hammock remembers your answer.</p>
+  </section>
+
   <section class="now hide" id="now">
     <h1 id="title"></h1>
     <p id="sub"></p>
@@ -193,6 +200,7 @@ const demoState = () => {
     error: { ...base, phase: 'error', message: d.name + ' is asking you to sign in. Sign in once on the PC; it stays signed in after that.' },
     ready: { ...base, phase: 'ready', message: 'Open the ' + d.name + ' app on your phone and cast to the PC.' },
     web: { ...base, service: 'web', serviceName: 'Web page', phase: 'ready' },
+    who: { ...base, phase: 'who', profiles: ['Sam', 'Alex', 'Kids'] },
   }[DEMO];
 };
 
@@ -251,6 +259,20 @@ function showOver(big, small, level, ms) {
   if (ms) overT = setTimeout(() => pad.classList.remove('live'), ms);
 }
 
+let whoSeen = '';
+function drawWho(names) {
+  $('whoTitle').textContent = 'Who’s watching on ' + (S ? S.name : 'the PC') + '?';
+  const seen = names.join('|'); if (seen === whoSeen) return; whoSeen = seen;
+  const box = $('whoRows'); box.textContent = '';
+  for (const n of names) {
+    const b = document.createElement('button'); b.className = 'row who';
+    const mark = document.createElement('i'); mark.textContent = (n[0] || '?').toUpperCase();
+    const name = document.createElement('b'); name.textContent = n;
+    b.append(mark, name);
+    b.onclick = async () => { buzz(); const svc = S; if (svc) starting(svc); if (!(await post('/api/profile', { name: n }))) pending = null; poll(); };
+    box.appendChild(b);
+  }
+}
 const acc = { zl: 0, zr: 0 };
 let keysPad = false, isFull = false, fullHold = 0;
 function render() {
@@ -274,7 +296,9 @@ function render() {
 
   // "live" means there is something on the PC to control.
   live = phase === 'playing' || phase === 'ready';
-  const busy = ORDER.includes(phase), idle = phase === 'idle', err = phase === 'error';
+  const busy = ORDER.includes(phase), idle = phase === 'idle', err = phase === 'error', who = phase === 'who';
+  show($('who'), who);
+  if (who) drawWho(st.profiles || []);
   const paired = !st || st.paired !== false;
   const screen = live && (viewOn || mouseOn);
   show($('start'), idle); show($('setupLink'), idle && !choosing);
@@ -286,13 +310,13 @@ function render() {
   const other = viewOn || mouseOn, paired0 = paired;
   $('segPad').classList.toggle('on', !other); $('segPoint').classList.toggle('on', other);
   $('picKey').textContent = viewOn ? 'Trackpad' : 'Screen';
-  show($('pad'), !idle && !(other && (live || err)));
+  show($('pad'), !idle && !who && !(other && (live || err)));
   show($('view'), (live || err) && viewOn);
   show($('track'), (live || err) && mouseOn);
   $('track').querySelector('p').textContent = paired0 ? 'Slide to move the pointer on the big screen. Tap to click. Two fingers to scroll.' : 'To use the mouse, scan the code on the PC’s setup page with this phone once.';
   show($('webRow'), (live || err) && other);
   if (!((live || err) && other)) show($('typeBar'), false);
-  show($('more'), !idle);
+  show($('more'), !idle && !who);
   show($('webPrivate'), paired && !!st);
   $('webPrivate').textContent = st && st.private ? 'Opens in a private window. Nothing is kept when you close it.' : 'Opens in the normal Chrome window. The PC’s setup page can make it private.';
 

@@ -46,7 +46,8 @@ type State struct {
 	Volume      int         `json:"volume"`    // 0-100, -1 when unknown
 	Muted       bool        `json:"muted"`
 	Video       *VideoState `json:"video,omitempty"`
-	Full        bool        `json:"full"` // the page is in full screen
+	Full        bool        `json:"full"`               // the page is in full screen
+	Profiles    []string    `json:"profiles,omitempty"` // phase "who": the names to choose from
 }
 
 // Cmd is one button press on the remote.
@@ -93,7 +94,8 @@ type Player struct {
 	viewW, viewH float64 // page size at the last Shot
 	curX, curY   float64 // the pointer drawn on the page
 	curSet       bool
-	full         bool // the page is in full screen
+	who          []string // names on a "Who's watching?" screen
+	full         bool     // the page is in full screen
 	fullAt       time.Time
 
 	volMu    sync.Mutex
@@ -461,6 +463,14 @@ func (p *Player) start(svc Service) {
 	go func() {
 		defer cancel()
 		if err := p.doLaunch(ctx, svc); err != nil && ctx.Err() == nil {
+			var who *whoError
+			if errors.As(err, &who) {
+				p.mu.Lock()
+				p.who = who.names
+				p.mu.Unlock()
+				p.setPhase("who", "")
+				return
+			}
 			p.setPhase("error", err.Error())
 		}
 	}()
@@ -574,9 +584,21 @@ func (p *Player) runStep(ctx context.Context, b Browser, svc Service, st Step) e
 		var pt point
 		var lastPick time.Time
 		picks := 0
+		began := time.Now()
 		for {
 			if err := p.eval(b, "", js("rail", st.Text, st.Link), &pt); err == nil && pt.Found {
 				break
+			}
+			// Asked who's watching, and the name isn't known (or isn't one of
+			// those offered): let the phone answer.
+			if picks == 0 && time.Since(began) > 2500*time.Millisecond {
+				if names := p.profilesOnScreen(b); len(names) > 0 && !p.pickProfile(b, svc) {
+					return &whoError{names}
+				} else if len(names) > 0 {
+					picks++
+					lastPick = time.Now()
+					deadline = deadline.Add(8 * time.Second)
+				}
 			}
 			if picks < 2 && time.Since(lastPick) > 4*time.Second && p.pickProfile(b, svc) {
 				picks++
@@ -674,6 +696,41 @@ func (p *Player) Shot() ([]byte, error) {
 		p.mu.Unlock()
 	}
 	return img, err
+}
+
+// whoError means a service is asking who's watching and Hammock doesn't
+// know: the phone shows the names and the answer is remembered.
+type whoError struct{ names []string }
+
+func (e *whoError) Error() string { return "asking who's watching" }
+
+// profilesOnScreen lists the names on a "Who's watching?" screen, if one is up.
+func (p *Player) profilesOnScreen(b Browser) []string {
+	var names []string
+	_ = p.eval(b, "", js("profiles"), &names)
+	return names
+}
+
+// ChooseProfile is the phone's answer: remember it and start again.
+func (p *Player) ChooseProfile(name string) error {
+	name = strings.TrimSpace(name)
+	p.mu.Lock()
+	svc := p.svc
+	p.mu.Unlock()
+	if name == "" || svc.ID == "" || svc.ID == "web" {
+		return errors.New("Nothing is asking who's watching")
+	}
+	def, per := p.cfg.DefaultProfile(), p.cfg.ProfilesCopy()
+	if def == "" {
+		def = name
+	} else {
+		per[svc.ID] = name
+	}
+	p.cfg.SetProfiles(def, per)
+	if err := p.cfg.Save(); err != nil {
+		log.Printf("saving the profile: %v", err)
+	}
+	return p.Launch(svc.ID)
 }
 
 // pickProfile clicks the configured profile if a tile for it is on screen.
@@ -1024,6 +1081,9 @@ func (p *Player) State() State {
 	}
 	if !p.sleepAt.IsZero() {
 		s.SleepAt = p.sleepAt.Unix()
+	}
+	if p.phase == "who" {
+		s.Profiles = p.who
 	}
 	cached, fresh := p.cached, time.Since(p.cachedAt) < 600*time.Millisecond
 	p.mu.Unlock()

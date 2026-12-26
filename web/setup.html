@@ -68,6 +68,12 @@
     {{if .OnPC}}<button class="key hide" id="privShow">Show me the switch</button>{{end}}
   </section>
 
+  <section class="step hide" id="barBox">
+    <h2><i>+</i>Chrome's "debugging" bar</h2>
+    <p id="barText"></p>
+    {{if .OnPC}}<button class="key hide" id="barGo">Restart Chrome</button>{{end}}
+  </section>
+
   <details class="step fold">
     <summary><h2><i>+</i>YouTube</h2></summary>
     <ol>
@@ -111,8 +117,16 @@ const extPoll = async () => {
     ? 'On. Pages you open from the phone use a private window, so nothing is kept after you close them. Netflix and the others still use the normal window, where you are signed in.'
     : 'Pages you open from the phone use the normal Chrome window. To keep them private, press the button and switch on “Allow in Incognito”.';
   const b = document.getElementById('privShow'); if (b) b.classList.toggle('hide', !!j.private);
+  const bar = document.getElementById('barBox'); bar.classList.toggle('hide', !j.bar);
+  bar.classList.toggle('done', j.bar === 'hidden'); bar.querySelector('h2 i').textContent = j.bar === 'hidden' ? '✓' : '+';
+  document.getElementById('barText').textContent = j.bar === 'hidden'
+    ? 'Hidden. Chrome was started by Hammock, so it does not show the bar.'
+    : 'Chrome shows a bar that says Hammock is debugging it, because Chrome was opened before Hammock could ask it not to. Restarting Chrome from here hides it. Your tabs come back.';
+  const bg = document.getElementById('barGo'); if (bg) bg.classList.toggle('hide', j.bar !== 'showing');
 };
 extPoll(); setInterval(extPoll, 2000);
+const barGo = document.getElementById('barGo');
+if (barGo) barGo.onclick = async () => { toast('Restarting Chrome…'); await post('/api/chrome/restart', {}).catch(() => null); };
 const privShow = document.getElementById('privShow');
 if (privShow) privShow.onclick = async () => { const r = await post('/api/ext/show?private=1', {}).catch(() => null); toast(r && r.ok ? 'Opened on the PC. Switch on “Allow in Incognito”.' : 'Couldn’t open Chrome'); };
 const extShow = document.getElementById('extShow');

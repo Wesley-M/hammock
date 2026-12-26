@@ -229,3 +229,33 @@ func TestSignInPageIsReported(t *testing.T) {
 		t.Fatalf("screen: %v %s %d bytes", err, sc.URL, len(sc.PNG))
 	}
 }
+
+// When the profile isn't known, the phone is asked, and the answer is kept.
+func TestAsksWhoIsWatchingAndRemembers(t *testing.T) {
+	site := fakeSite(t)
+	p := chromePlayer(t, Service{ID: "fake", Name: "Fakeflix", Home: site.URL + "/gate", Seek: "video",
+		Steps: []Step{{Op: "rail", Text: "continuar assistindo", Link: "/watch/", Nav: true, Timeout: 15}}})
+	p.cfg.SetProfiles("", nil)
+	p.Launch("fake")
+	st := waitPhase(t, p, "who", 30*time.Second)
+	found := false
+	for _, n := range st.Profiles {
+		found = found || n == "Samira K."
+	}
+	if !found {
+		t.Fatalf("the phone should be offered the profiles on screen, got %q", st.Profiles)
+	}
+	if len(st.Profiles) != 2 {
+		t.Errorf("only the two profiles should be offered, got %q", st.Profiles)
+	}
+	if err := p.ChooseProfile("Samira K."); err != nil {
+		t.Fatal(err)
+	}
+	st = waitPhase(t, p, "playing", 40*time.Second)
+	if st.Video == nil || !strings.HasSuffix(st.Video.URL, "/watch/42") {
+		t.Fatalf("choosing a profile should get to the show, got %+v", st.Video)
+	}
+	if p.cfg.Profile("fake") != "Samira K." {
+		t.Errorf("the answer should be remembered, got %q", p.cfg.Profile("fake"))
+	}
+}

@@ -70,6 +70,36 @@ func platVolumeKeys(dir int) bool { return false }
 
 func hideWindow(cmd *exec.Cmd) {}
 
+// chromeCommandLines lists the command line of every running process of exe.
+func chromeCommandLines(exe string) []string {
+	out, err := exec.Command("ps", "-axo", "command=").Output()
+	if err != nil {
+		return nil
+	}
+	var lines []string
+	for _, l := range strings.Split(string(out), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(l), exe) {
+			lines = append(lines, l)
+		}
+	}
+	return lines
+}
+
+func chromeRunning(exe string) bool { return len(chromeCommandLines(exe)) > 0 }
+
+// quitChrome asks Chrome to close (it then remembers its tabs); force ends it.
+func quitChrome(exe string, force bool) {
+	if runtime.GOOS == "darwin" && !force && strings.Contains(exe, "Google Chrome.app") {
+		_, _ = osa(`tell application "Google Chrome" to quit`)
+		return
+	}
+	sig := "-TERM"
+	if force {
+		sig = "-KILL"
+	}
+	_ = exec.Command("pkill", sig, "-f", exe).Run()
+}
+
 func chromeCandidates() []string {
 	out := []string{
 		"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",

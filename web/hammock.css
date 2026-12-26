@@ -262,7 +262,7 @@ details.more[open] { display: grid; gap: 12px; }
 
 #privBox { margin-top: 18px; display: grid; gap: 8px; }
 #privBox h3 { font-size: 17px; font-weight: 600; }
-#privBox .key { justify-self: start; padding: 0 22px; }
+#privBox .key, #barBox .key { justify-self: start; padding: 0 22px; }
 .web .fine + .fine { margin-top: -2px; }
 
 /* header: what's on, tap to change */
@@ -293,9 +293,9 @@ details.more[open] { display: grid; gap: 12px; }
 .extras { font-size: 16px; font-weight: 500; color: var(--dim); padding: 14px 4px 0; }
 .step.fold summary { list-style: none; cursor: pointer; }
 .step.fold summary::-webkit-details-marker { display: none; }
-.step.fold h2 i, #privBox h2 i { background: var(--key-on); color: var(--soft); }
-#privBox.done h2 i { background: var(--good); color: var(--black); }
-#privBox .key { justify-self: start; padding: 0 22px; }
+.step.fold h2 i, #privBox h2 i, #barBox h2 i { background: var(--key-on); color: var(--soft); }
+#privBox.done h2 i, #barBox.done h2 i { background: var(--good); color: var(--black); }
+#privBox .key, #barBox .key { justify-self: start; padding: 0 22px; }
 
 /* nothing may ever be wider than the phone */
 html, body { max-width: 100%; overflow-x: hidden; }
@@ -328,3 +328,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
 .keys.vol .key { padding: 0 6px; }
 #fullKey svg { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-width: 370px) { .keys.vol #muteText { display: none; } }
+
+/* who's watching */
+.row.who { min-height: 72px; gap: 16px; }
+.row.who i { flex: none; width: 46px; height: 46px; border-radius: 14px; background: var(--key-on); display: grid; place-items: center; font-style: normal; font-weight: 600; font-size: 19px; color: var(--text); }

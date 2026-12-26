@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -18,6 +19,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	qrcode "github.com/skip2/go-qrcode"
 )
@@ -52,6 +54,8 @@ type Server struct {
 	secure *secureSite
 	// evalFn runs a script in the open page; only wired up in dev mode.
 	evalFn func(expr string) (json.RawMessage, error)
+	// whoFn takes the phone's answer to "Who's watching?".
+	whoFn func(name string) error
 	// tabsFn lists the PC's open tabs and adoptFn takes one over; nil in tests.
 	tabsFn  func() ([]TabInfo, error)
 	adoptFn func(tab int) error
@@ -79,9 +83,11 @@ func (s *Server) Handler() http.Handler {
 	}
 	mux.HandleFunc("GET /api/ext", s.extInfo)
 	mux.HandleFunc("POST /api/ext/show", s.extShow)
+	mux.HandleFunc("POST /api/chrome/restart", s.chromeRestart)
 	mux.HandleFunc("GET /api/screen", s.screen)
 	mux.HandleFunc("GET /api/screen.png", s.screen)
 	mux.HandleFunc("POST /api/open", s.open)
+	mux.HandleFunc("POST /api/profile", s.profile)
 	if devMode && s.evalFn != nil {
 		mux.HandleFunc("POST /api/dev/eval", s.devEval)
 	}
@@ -272,6 +278,44 @@ func (s *Server) devEval(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(out)
+}
+
+// chromeRestart closes Chrome and opens it again without the debugging bar.
+// Only from the PC itself: it closes the windows in front of whoever is there.
+func (s *Server) chromeRestart(w http.ResponseWriter, r *http.Request) {
+	if !guard(w, r, &struct{}{}) {
+		return
+	}
+	if !isLocal(r) {
+		fail(w, 403, "Do this at the PC")
+		return
+	}
+	go func() {
+		time.Sleep(400 * time.Millisecond) // let this answer reach the page first
+		if err := restartChrome(s.cfg); err != nil {
+			log.Printf("restart chrome: %v", err)
+		}
+	}()
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// profile is the phone answering "Who's watching?".
+func (s *Server) profile(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name string `json:"name"`
+	}
+	if !guard(w, r, &req) {
+		return
+	}
+	if s.whoFn == nil {
+		fail(w, 503, "Not available")
+		return
+	}
+	if err := s.whoFn(req.Name); err != nil {
+		fail(w, http.StatusConflict, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
 // tabs lists what is open in the PC's Chrome, for paired phones only.
@@ -487,6 +531,7 @@ func (s *Server) extInfo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{
 		"connected": s.ext != nil && s.ext.Connected(), "folder": s.extDir,
 		"private": s.privateOK(), "phone": err == nil || (!isLocal(r) && s.paired(r)),
+		"bar": barState(s.cfg), // Chrome's "debugging" bar: hidden, showing, or "" when Chrome is closed
 	})
 }
 

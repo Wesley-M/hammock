@@ -201,6 +201,22 @@
     return none();
   };
 
+  // The names on a "Who's watching?" screen, so the phone can ask which one.
+  h.profiles = () => {
+    const gate = /who.?s watching|quem est[áa] assistindo|quem vai assistir|qui regarde|qui est.ce|qui[ée]n (est[áa] viendo|ve)|wer schaut|chi (sta guardando|guarda)|(choose|select|pick) (a |your )?profile|escolh[ae] (um |o |seu )?perfil|choisi(r|ssez) (un |votre )?profil|elige (un |tu )?perfil/i;
+    const heads = h.all('h1,h2,h3,[role=heading]').filter((el) => visible(el) && gate.test(el.innerText || ''));
+    if (!heads.length) return [];
+    const skip = /^(\+|add|new|manage|edit|done|ajouter|g[ée]rer|modifier|adicionar|gerenciar|editar|a[ñn]adir|administrar|hinzuf|verwalten|aggiungi|gestisci|sign out|sair|log ?out)|profil(e|es|s|o|i)?$/i;
+    const names = [];
+    for (const el of h.all('a,button,[role=button],[role=link],[role=option],li,[tabindex]')) {
+      const t = (el.innerText || el.getAttribute('aria-label') || '').trim();
+      if (!t || t.length > 24 || t.includes('\n') || skip.test(t) || gate.test(t) || !visible(el)) continue;
+      if (!names.includes(t)) names.push(t);
+      if (names.length >= 8) break;
+    }
+    return names;
+  };
+
   // A profile tile on a "Who's watching?" screen: the clickable thing whose
   // short label contains the name. The closest (shortest) label wins.
   h.profile = (name) => {

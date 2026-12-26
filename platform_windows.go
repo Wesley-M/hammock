@@ -83,6 +83,32 @@ func quiet(name string, args ...string) (string, error) {
 	return string(out), err
 }
 
+// chromeCommandLines lists the command line of every running process of exe.
+func chromeCommandLines(exe string) []string {
+	name := filepath.Base(exe)
+	out, err := quiet("powershell", "-NoProfile", "-NonInteractive", "-Command",
+		`Get-CimInstance Win32_Process -Filter "name='`+name+`'" | ForEach-Object { $_.CommandLine }`)
+	if err != nil {
+		return nil
+	}
+	return strings.Split(out, "\n")
+}
+
+func chromeRunning(exe string) bool {
+	name := filepath.Base(exe)
+	out, _ := quiet("tasklist", "/FI", "IMAGENAME eq "+name, "/NH")
+	return strings.Contains(strings.ToLower(out), strings.ToLower(name))
+}
+
+// quitChrome asks Chrome to close (it then remembers its tabs); force ends it.
+func quitChrome(exe string, force bool) {
+	args := []string{"/IM", filepath.Base(exe)}
+	if force {
+		args = append(args, "/F")
+	}
+	quiet("taskkill", args...)
+}
+
 func chromeCandidates() []string {
 	var out []string
 	for _, app := range []string{`Google\Chrome\Application\chrome.exe`, `Microsoft\Edge\Application\msedge.exe`} {
