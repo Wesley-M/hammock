@@ -591,6 +591,12 @@ func (b *extBrowser) Shot() ([]byte, float64, float64, error) {
 // Focus brings Hammock's window and tab to the front.
 func (b *extBrowser) Focus() { _, _ = b.hub.call(5*time.Second, extCmd{Op: "focus"}) }
 
+// WindowFull puts Hammock's Chrome window in full screen, or back.
+func (b *extBrowser) WindowFull(on bool) error {
+	_, err := b.hub.call(6*time.Second, extCmd{Op: "screen", Fullscreen: on})
+	return err
+}
+
 func (b *extBrowser) Move(x, y float64) error {
 	return b.cdp("", "Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "x": x, "y": y}, nil)
 }

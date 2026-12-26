@@ -242,7 +242,27 @@
   // What goes full screen is the player with everything drawn over it
   // (subtitles, controls): the whole page when the player already fills it,
   // otherwise the biggest box that is the same size as the video.
-  h.isFull = () => !!document.fullscreenElement;
+  h.isFull = () => !!document.fullscreenElement || !!document.querySelector('[data-hfill]') || matchMedia('(display-mode: fullscreen)').matches;
+  // Chrome only lets a page go full screen right after someone touched the
+  // PC itself, so there is a second way that needs no permission: Hammock
+  // puts the whole window in full screen and stretches the player over the
+  // page. fill() is the stretching.
+  h.fill = (on) => {
+    for (const old of document.querySelectorAll('[data-hfill]')) {
+      old.setAttribute('style', old.dataset.hfill); if (!old.dataset.hfill) old.removeAttribute('style');
+      old.removeAttribute('data-hfill');
+    }
+    const css = document.getElementById('__hfill'); if (css) css.remove();
+    if (!on) return true;
+    const t = h.fullTarget();
+    if (t === document.documentElement) return true; // the player already fills the page
+    t.dataset.hfill = t.getAttribute('style') || '';
+    for (const [k, v] of Object.entries({ position: 'fixed', left: '0', top: '0', right: 'auto', bottom: 'auto', width: '100vw', height: '100vh', 'max-width': 'none', 'max-height': 'none', margin: '0', padding: '0', 'z-index': '2147483646', background: '#000', transform: 'none' })) t.style.setProperty(k, v, 'important');
+    const st = document.createElement('style'); st.id = '__hfill';
+    st.textContent = 'html{overflow:hidden!important}[data-hfill] video,video[data-hfill],iframe[data-hfill],[data-hfill] iframe{width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:contain!important}';
+    document.documentElement.appendChild(st);
+    return true;
+  };
   h.fullTarget = () => {
     const vw = innerWidth, vh = innerHeight;
     const fills = (r) => r.width >= vw * 0.85 && r.height >= vh * 0.8;
@@ -271,7 +291,7 @@
     if (!on) { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); return true; }
     if (document.fullscreenElement) return true;
     const t = h.fullTarget();
-    return t.requestFullscreen({ navigationUI: 'hide' }).then(() => true, () => document.documentElement.requestFullscreen().then(() => true, () => false));
+    return t.requestFullscreen({ navigationUI: 'hide' }).then(() => true, (e1) => document.documentElement.requestFullscreen().then(() => true, () => false));
   };
 
   h.css = (sel) => {

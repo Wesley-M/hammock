@@ -37,6 +37,19 @@ func TestFullScreenOnAndOff(t *testing.T) {
 	if !p.State().Full {
 		t.Error("the state should say full screen")
 	}
+	// The other way, for when Chrome refuses: the player is stretched over the page.
+	_ = p.live().Eval("", `Promise.resolve(__h.full(false))`, nil)
+	var fit struct{ W, H, VW, VH float64 }
+	_ = p.live().Eval("", `(__h.fill(true), (() => { const r = document.getElementById('player').getBoundingClientRect(); return {W: r.width, H: r.height, VW: innerWidth, VH: innerHeight}; })())`, &fit)
+	if fit.W != fit.VW || fit.H != fit.VH || fit.W == 0 {
+		t.Fatalf("the player should cover the page, got %+v", fit)
+	}
+	_ = p.live().Eval("", `__h.fill(false)`, nil)
+	_ = p.live().Eval("", `(() => { const r = document.getElementById('player').getBoundingClientRect(); return {W: r.width, H: r.height, VW: innerWidth, VH: innerHeight}; })()`, &fit)
+	if fit.W != 480 || fit.H != 270 {
+		t.Fatalf("leaving should put the player back as it was, got %+v", fit)
+	}
+	_ = p.Command(Cmd{Name: "full", Arg: 1})
 	if err := p.Command(Cmd{Name: "full", Arg: 0}); err != nil {
 		t.Fatal(err)
 	}

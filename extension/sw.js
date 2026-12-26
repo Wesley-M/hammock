@@ -107,6 +107,15 @@ async function handle(c) {
     if (c.op === 'open') result = await open(c);
     else if (c.op === 'close') { await letGo(true); result = {}; }
     else if (c.op === 'focus') { if (await tabAlive()) { await chrome.windows.update(winId, { focused: true }); await chrome.tabs.update(tabId, { active: true }); } result = {}; }
+    else if (c.op === 'screen') {
+      // The whole window in full screen: needs no permission from the page.
+      if (!(await tabAlive())) throw new Error('no window is open');
+      const w = await chrome.windows.get(winId), s = await chrome.storage.session.get('before');
+      if (c.fullscreen) {
+        if (w.state !== 'fullscreen') { await chrome.storage.session.set({ before: w.state }); await chrome.windows.update(winId, { state: 'fullscreen' }); }
+      } else if (w.state === 'fullscreen') await chrome.windows.update(winId, { state: s.before && s.before !== 'fullscreen' && s.before !== 'minimized' ? s.before : 'normal' });
+      result = {};
+    }
     else if (c.op === 'tabs') result = await tabs();
     else if (c.op === 'adopt') result = await adopt(c);
     else if (c.op === 'status') result = await status();

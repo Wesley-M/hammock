@@ -389,15 +389,35 @@ func (p *Player) resume() {
 	}
 }
 
-// setFull puts the player in full screen, or takes it out. It asks the page
-// directly, so it does not depend on what has the keyboard's attention.
+// setFull puts the player in full screen, or takes it out. Chrome only lets
+// a page do that right after someone touched the PC itself, so asking the
+// page is tried first and, when Chrome says no, the whole window goes full
+// screen and the player is stretched over the page instead. That second way
+// needs nobody at the PC.
 func (p *Player) setFull(b Browser, on bool) bool {
-	if f, ok := b.(interface{ Focus() }); ok && on {
-		f.Focus() // full screen needs the window in front
+	win, hasWin := b.(interface {
+		Focus()
+		WindowFull(on bool) error
+	})
+	if hasWin && on {
+		win.Focus()
 	}
-	var done bool
 	_ = p.eval(b, "", "true", nil) // makes sure the helpers are in the page
-	_ = b.Eval("", `Promise.resolve(`+js("full", on)+`)`, &done)
+	var done bool
+	if !on {
+		_ = b.Eval("", `Promise.resolve(`+js("full", false)+`)`, nil)
+		_ = b.Eval("", js("fill", false), nil)
+		if hasWin && !p.cfg.Kiosk {
+			_ = win.WindowFull(false)
+		}
+		done = true
+	} else if _ = b.Eval("", `Promise.resolve(`+js("full", true)+`)`, &done); !done && hasWin {
+		if err := win.WindowFull(true); err == nil {
+			_ = b.Eval("", js("fill", true), &done)
+		} else {
+			log.Printf("full screen: %v", err)
+		}
+	}
 	if done {
 		p.mu.Lock()
 		p.full, p.fullAt = on, time.Now()
@@ -1008,7 +1028,7 @@ func (p *Player) State() State {
 		_, st := p.videoState(b)
 		cached = &st
 		var full bool
-		fullErr := b.Eval("", `!!document.fullscreenElement`, &full)
+		fullErr := b.Eval("", `!!document.fullscreenElement || !!document.querySelector('[data-hfill]') || matchMedia('(display-mode: fullscreen)').matches`, &full)
 		p.mu.Lock()
 		p.cached, p.cachedAt = cached, time.Now()
 		if fullErr == nil && time.Since(p.fullAt) > 1500*time.Millisecond {
