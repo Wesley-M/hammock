@@ -334,6 +334,17 @@ func (p *Player) takeOver(b *extBrowser, svc Service) {
 	log.Printf("phase=%s took over %s", p.phase, svc.Name)
 }
 
+// DevEval runs a script in the open page (dev mode).
+func (p *Player) DevEval(expr string) (json.RawMessage, error) {
+	b := p.live()
+	if b == nil {
+		return nil, errors.New("nothing is open")
+	}
+	var raw json.RawMessage
+	err := p.eval(b, "", expr, &raw)
+	return raw, err
+}
+
 // Tabs lists the pages open in the PC's Chrome.
 func (p *Player) Tabs() ([]TabInfo, error) { return p.hub.tabs() }
 

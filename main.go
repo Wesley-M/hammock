@@ -16,6 +16,10 @@ import (
 
 var version = "dev"
 
+// devMode (hammock run --dev) adds a page-inspection endpoint for whoever is
+// working on service rules at this computer.
+var devMode bool
+
 func main() {
 	platInit()
 	cmd, args := "run", os.Args[1:]
@@ -58,6 +62,7 @@ func runAgent(args []string) {
 	fs.IntVar(&cfg.Port, "port", cfg.Port, "port to listen on")
 	_ = fs.Parse(args)
 	if *dev {
+		devMode = true
 		cfg.Kiosk = false
 	} else if !cfg.Headless {
 		logToFile(cfg.DataDir)
@@ -75,7 +80,7 @@ func runAgent(args []string) {
 	if err != nil {
 		log.Printf("couldn't write the Chrome extension: %v", err)
 	}
-	srv := &Server{cfg: cfg, rules: rules, ctl: player, screenFn: player.Screen, openFn: player.OpenWeb, tabsFn: player.Tabs, adoptFn: player.Adopt, shotFn: player.Shot, ext: player.hub, extDir: extDir}
+	srv := &Server{cfg: cfg, rules: rules, ctl: player, screenFn: player.Screen, openFn: player.OpenWeb, evalFn: player.DevEval, tabsFn: player.Tabs, adoptFn: player.Adopt, shotFn: player.Shot, ext: player.hub, extDir: extDir}
 	plain, secure := net.Listener(ln), net.Listener(nil)
 	if !cfg.NoHTTPS && !cfg.Headless {
 		srv.secure = &secureSite{dir: filepath.Join(cfg.DataDir, "https")}

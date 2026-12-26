@@ -50,6 +50,8 @@ type Server struct {
 	phoneSeen sync.Once
 	// secure is the https side, when a certificate is available.
 	secure *secureSite
+	// evalFn runs a script in the open page; only wired up in dev mode.
+	evalFn func(expr string) (json.RawMessage, error)
 	// tabsFn lists the PC's open tabs and adoptFn takes one over; nil in tests.
 	tabsFn  func() ([]TabInfo, error)
 	adoptFn func(tab int) error
@@ -80,6 +82,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/screen", s.screen)
 	mux.HandleFunc("GET /api/screen.png", s.screen)
 	mux.HandleFunc("POST /api/open", s.open)
+	if devMode && s.evalFn != nil {
+		mux.HandleFunc("POST /api/dev/eval", s.devEval)
+	}
 	mux.HandleFunc("GET /api/tabs", s.tabs)
 	mux.HandleFunc("POST /api/adopt", s.adopt)
 	mux.HandleFunc("GET /api/view", s.view)
@@ -245,6 +250,28 @@ func (s *Server) privateOK() bool {
 	}
 	ok, _ := s.ext.PrivateOK()
 	return ok
+}
+
+// devEval is for writing service rules: it runs a script in the open page.
+// Dev mode only, and only from this computer.
+func (s *Server) devEval(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Expr string `json:"expr"`
+	}
+	if !guard(w, r, &req) {
+		return
+	}
+	if !isLocal(r) {
+		fail(w, 403, "Only at the PC")
+		return
+	}
+	out, err := s.evalFn(req.Expr)
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(out)
 }
 
 // tabs lists what is open in the PC's Chrome, for paired phones only.

@@ -64,6 +64,22 @@
     } catch (e) { return null; }
   };
 
+  // Disney+ plays through a short sliding window, so the video element's own
+  // clock and length mean nothing there. Its player knows the real ones.
+  h.dp = () => {
+    try {
+      const mp = document.querySelector('disney-web-player').mediaPlayer;
+      const i = mp.timeline.info;
+      return i && isFinite(i.playheadPositionMs) ? mp : null;
+    } catch (e) { return null; }
+  };
+  // The clock and length to show: the site's own when it has them.
+  h.clock = (v) => {
+    const dp = h.dp();
+    if (dp) { const i = dp.timeline.info; return { t: i.playheadPositionMs / 1000, d: i.hasEnd && i.programDurationMs > 0 ? i.programDurationMs / 1000 : 0 }; }
+    return { t: v.currentTime || 0, d: isFinite(v.duration) ? v.duration : 0 };
+  };
+
   h.state = () => {
     const titleEl = document.querySelector('[data-uia="video-title"]');
     const base = {
@@ -77,8 +93,8 @@
     const vw = (v.ownerDocument.defaultView || window).innerWidth || 1;
     return Object.assign(base, {
       has: true,
-      t: v.currentTime || 0,
-      d: isFinite(v.duration) ? v.duration : 0,
+      t: h.clock(v).t,
+      d: h.clock(v).d,
       paused: v.paused, vol: v.volume, muted: v.muted, ended: v.ended,
       big: r.width >= vw * 0.5,
     });
@@ -90,10 +106,12 @@
     const nf = mode === 'netflix' ? h.nf() : null;
     const play = () => { if (nf) nf.play(); else { const p = v.play(); if (p && p.catch) p.catch(() => {}); } };
     const pause = () => { if (nf) nf.pause(); else v.pause(); };
+    const dp = h.dp(), at = h.clock(v);
     const seek = (t) => {
       t = Math.max(0, t);
-      if (isFinite(v.duration) && v.duration > 0) t = Math.min(t, v.duration - 1);
+      if (at.d > 0) t = Math.min(t, at.d - 1);
       if (mode === 'netflix') { if (!nf) return false; nf.seek(t * 1000); return true; }
+      if (dp) { dp.seek(t * 1000); return true; }
       v.currentTime = t;
       return true;
     };
@@ -102,7 +120,7 @@
       case 'play': play(); paused = false; break;
       case 'pause': pause(); paused = true; break;
       case 'toggle': if (v.paused) { play(); paused = false; } else { pause(); paused = true; } break;
-      case 'seekBy': ok = seek(v.currentTime + arg); break;
+      case 'seekBy': ok = seek(at.t + arg); break;
       case 'seekTo': ok = seek(arg); break;
       case 'volBy': {
         const to = Math.min(1, Math.max(0, v.volume + arg));
