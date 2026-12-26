@@ -1,0 +1,202 @@
+// Helpers evaluated inside the streaming site's page. Everything returns plain
+// objects or booleans (never null/undefined) so the agent can decode them.
+(() => {
+  if (window.__h) return;
+  const h = {};
+
+  // The document plus every open shadow root and same-origin iframe inside it.
+  const roots = () => {
+    const out = [document];
+    const walk = (r) => {
+      for (const el of r.querySelectorAll('*')) {
+        if (el.shadowRoot) { out.push(el.shadowRoot); walk(el.shadowRoot); }
+        if (el.tagName === 'IFRAME') {
+          try { const d = el.contentDocument; if (d) { out.push(d); walk(d); } } catch (e) {}
+        }
+      }
+    };
+    walk(document);
+    return out;
+  };
+  h.all = (sel) => roots().flatMap((r) => [...r.querySelectorAll(sel)]);
+
+  const visible = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return false;
+    const s = (el.ownerDocument.defaultView || window).getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none';
+  };
+
+  // Centre of an element in top-level viewport coordinates.
+  const center = (el) => {
+    const r = el.getBoundingClientRect();
+    let x = r.left + r.width / 2, y = r.top + r.height / 2;
+    let w = el.ownerDocument.defaultView;
+    try {
+      while (w && w.frameElement) {
+        const fr = w.frameElement.getBoundingClientRect();
+        x += fr.left; y += fr.top;
+        w = w.parent;
+      }
+    } catch (e) {}
+    return { found: true, x, y, w: r.width, h: r.height, href: el.href || '' };
+  };
+  const none = (extra) => Object.assign({ found: false, x: 0, y: 0, w: 0, h: 0, href: '' }, extra || {});
+
+  h.video = () => {
+    let best = null, score = 0;
+    for (const v of h.all('video')) {
+      if (!(v.readyState > 0 || v.currentSrc || v.srcObject)) continue;
+      const r = v.getBoundingClientRect();
+      const s = (r.width * r.height + 1) * (v.paused ? 1 : 2);
+      if (s > score) { best = v; score = s; }
+    }
+    return best;
+  };
+
+  // Netflix breaks if you set video.currentTime directly; use its own player.
+  h.nf = () => {
+    try {
+      const vp = netflix.appContext.state.playerApp.getAPI().videoPlayer;
+      const ids = vp.getAllPlayerSessionIds();
+      const id = ids.find((x) => String(x).startsWith('watch')) || ids[0];
+      return id ? vp.getVideoPlayerBySessionId(id) : null;
+    } catch (e) { return null; }
+  };
+
+  h.state = () => {
+    const titleEl = document.querySelector('[data-uia="video-title"]');
+    const base = {
+      has: false, t: 0, d: 0, paused: true, vol: 1, muted: false, ended: false, big: false,
+      url: location.href,
+      title: ((titleEl && titleEl.innerText) || document.title || '').trim().slice(0, 120),
+    };
+    const v = h.video();
+    if (!v) return base;
+    const r = v.getBoundingClientRect();
+    const vw = (v.ownerDocument.defaultView || window).innerWidth || 1;
+    return Object.assign(base, {
+      has: true,
+      t: v.currentTime || 0,
+      d: isFinite(v.duration) ? v.duration : 0,
+      paused: v.paused, vol: v.volume, muted: v.muted, ended: v.ended,
+      big: r.width >= vw * 0.5,
+    });
+  };
+
+  h.cmd = (name, arg, mode) => {
+    const v = h.video();
+    if (!v) return { ok: false, paused: true };
+    const nf = mode === 'netflix' ? h.nf() : null;
+    const play = () => { if (nf) nf.play(); else { const p = v.play(); if (p && p.catch) p.catch(() => {}); } };
+    const pause = () => { if (nf) nf.pause(); else v.pause(); };
+    const seek = (t) => {
+      t = Math.max(0, t);
+      if (isFinite(v.duration) && v.duration > 0) t = Math.min(t, v.duration - 1);
+      if (mode === 'netflix') { if (!nf) return false; nf.seek(t * 1000); return true; }
+      v.currentTime = t;
+      return true;
+    };
+    let ok = true, paused = v.paused;
+    switch (name) {
+      case 'play': play(); paused = false; break;
+      case 'pause': pause(); paused = true; break;
+      case 'toggle': if (v.paused) { play(); paused = false; } else { pause(); paused = true; } break;
+      case 'seekBy': ok = seek(v.currentTime + arg); break;
+      case 'seekTo': ok = seek(arg); break;
+      case 'volBy': v.muted = false; v.volume = Math.min(1, Math.max(0, v.volume + arg)); break;
+      case 'mute': v.muted = !v.muted; break;
+      default: ok = false;
+    }
+    return { ok, paused };
+  };
+
+  // Find the first tile of a rail by its heading text ("Continue Watching").
+  // When nothing is found the page is scrolled a bit so lazy rails get loaded.
+  h.rail = (textSrc, linkSrc) => {
+    const re = new RegExp(textSrc, 'i');
+    const linkRe = linkSrc ? new RegExp(linkSrc, 'i') : null;
+    const skip = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEMPLATE: 1 };
+    const heads = [];
+    for (const r of roots()) {
+      for (const el of r.querySelectorAll('*')) {
+        if (skip[el.tagName]) continue;
+        let own = '';
+        for (const n of el.childNodes) if (n.nodeType === 3) own += n.nodeValue;
+        own = own.trim();
+        if (!own) {
+          const role = el.getAttribute('role');
+          if (el.tagName === 'SECTION' || role === 'region' || role === 'group' || role === 'list') {
+            own = (el.getAttribute('aria-label') || '').trim();
+          }
+        }
+        if (own && own.length <= 80 && re.test(own) && !el.closest('nav')) heads.push(el);
+      }
+    }
+    const big = (c) => { const r = c.getBoundingClientRect(); return r.width >= 60 && r.height >= 60; };
+    for (const head of heads) {
+      let anc = head.getAttribute('aria-label') ? head : head.parentElement;
+      for (let depth = 0; anc && depth < 8; anc = anc.parentElement, depth++) {
+        let cands = [...anc.querySelectorAll('a[href]')];
+        if (linkRe) cands = cands.filter((c) => linkRe.test(c.getAttribute('href') || ''));
+        else if (!cands.some(big)) cands = [...anc.querySelectorAll('[role=link],[role=button],button')];
+        const tile = cands.find((c) =>
+          !c.contains(head) && (anc === head || (head.compareDocumentPosition(c) & 4)) && big(c) && visible(c));
+        if (tile) {
+          tile.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+          return Object.assign(center(tile), { heads: heads.length });
+        }
+      }
+    }
+    const el = document.scrollingElement || document.documentElement;
+    if (el.scrollTop + innerHeight >= el.scrollHeight - 4) scrollTo(0, 0);
+    else scrollBy(0, innerHeight * 0.8);
+    return none({ heads: heads.length });
+  };
+
+  // First visible button/link whose label matches.
+  h.text = (src) => {
+    if (!src) return none();
+    const re = new RegExp(src, 'i');
+    const els = h.all('button,a,[role=button],[role=link],[role=menuitem],input[type=button],input[type=submit]');
+    for (const el of els) {
+      const a = (el.innerText || el.value || '').trim();
+      const b = (el.getAttribute('aria-label') || '').trim();
+      if (((a && a.length <= 60 && re.test(a)) || (b && b.length <= 60 && re.test(b))) && visible(el)) {
+        return center(el);
+      }
+    }
+    return none();
+  };
+
+  // A profile tile on a "Who's watching?" screen: the clickable thing whose
+  // short label contains the name. The closest (shortest) label wins.
+  h.profile = (name) => {
+    const n = (name || '').trim().toLowerCase();
+    if (!n) return none();
+    let best = null, bestLen = 1e9;
+    const consider = (el, t, slack) => {
+      t = (t || '').trim();
+      if (t && t.length <= n.length + slack && t.toLowerCase().includes(n) && t.length < bestLen && visible(el)) { best = el; bestLen = t.length; }
+    };
+    for (const el of h.all('button,a,[role=button],[role=link],[role=option],[role=listitem],li,[tabindex]')) {
+      consider(el, el.innerText, 24);
+      consider(el, el.getAttribute('aria-label'), 24);
+    }
+    if (!best) {
+      for (const el of h.all('*')) {
+        let own = '';
+        for (const c of el.childNodes) if (c.nodeType === 3) own += c.nodeValue;
+        consider(el, own, 12);
+      }
+    }
+    return best ? center(best) : none();
+  };
+
+  h.css = (sel) => {
+    const el = h.all(sel).find(visible);
+    return el ? center(el) : none();
+  };
+
+  window.__h = h;
+})();

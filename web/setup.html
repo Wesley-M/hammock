@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hammock setup</title>
+<link rel="icon" sizes="512x512" href="/static/icons/hammock.png">
+<meta name="theme-color" content="#0b0d12">
+<link rel="stylesheet" href="/static/hammock.css">
+</head>
+<body>
+<main class="setup">
+  <header class="brand">
+    <img src="/static/icons/hammock.png" alt="">
+    <div><h1>Hammock</h1><p>One tap on your phone, and the PC picks up what you were watching.</p></div>
+  </header>
+
+  {{if .OnPC}}
+  <section class="panel qr">
+    <h2 style="justify-content:center">Scan this with your phone</h2>
+    <p style="margin-inline:auto">The phone needs to be on the same Wi-Fi as this PC.</p>
+    <img src="/qr.png" alt="QR code for the setup page">
+    <code>{{.Base}}/setup</code>
+  </section>
+  {{end}}
+
+  <section class="panel">
+    <h2><i>1</i>Sign in on the PC, once</h2>
+    <p>Hammock keeps its own Chrome window, so each service needs one sign-in there. Open each one, sign in with the PC's keyboard and tick “remember me”.</p>
+    <div class="rows">
+      {{range .All}}<div class="rowi"><img src="/static/icons/{{.ID}}.png" alt=""><span>{{.Name}}</span><button class="key" data-open="{{.ID}}">Open on PC</button></div>{{end}}
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2><i>2</i>Put the icons on your phone</h2>
+    <p>On your phone, open each one and choose <b>⋮ → Add to Home screen</b> in Chrome. Opening them from this page starts nothing on the PC.</p>
+    <div class="rows">
+      {{range .All}}<div class="rowi"><img src="/static/icons/{{.ID}}.png" alt=""><span>{{.Name}} → PC</span><a class="key btn" href="/r/{{.ID}}">Open</a></div>{{end}}
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2><i>3</i>Pair the YouTube app, once</h2>
+    <ol>
+      <li>Tap <b>Open on PC</b> next to YouTube above. YouTube's TV screen appears on the monitor with a sign-in code.</li>
+      <li>On your phone, open <b>yt.be/activate</b> and type that code. Your watch history setting stays as it is.</li>
+      <li>In the YouTube app, tap <b>Cast</b>. If the PC isn't listed, choose <b>Link with TV code</b> and use the code from <b>Settings → Link with TV code</b> on the monitor. The arrows on the YouTube → PC remote move around that screen.</li>
+    </ol>
+    <p style="margin-top:10px">From then on: tap the YouTube → PC icon, then Cast in the YouTube app. It carries on at the exact second.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Your profile</h2>
+    <p>Most services ask “Who's watching?” first. Type your profile's name and Hammock picks it. Part of the name is enough: <b>wes</b> matches “Wesley” and “Wesley M.”</p>
+    <div class="field"><label for="profile">Profile name</label><input id="profile" value="{{.Profile}}" autocomplete="off" autocapitalize="off"></div>
+    <details class="fold" style="margin-top:14px">
+      <summary>A different name on one service <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+      {{range .All}}{{if not .Cast}}
+      <div class="field"><label for="p-{{.ID}}">{{.Name}}</label><input id="p-{{.ID}}" data-profile="{{.ID}}" value="{{index $.Profiles .ID}}" autocomplete="off" autocapitalize="off"></div>
+      {{end}}{{end}}
+    </details>
+    <div class="save"><button class="cta" id="save">Save</button><span id="saved"></span></div>
+  </section>
+
+  <section class="panel">
+    <h2>PC check</h2>
+    <div class="rows" id="checks"><p>Checking…</p></div>
+  </section>
+
+  <p class="fine">Hammock {{.Version}} · rules {{.Rules}}</p>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const post = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hammock': '1' }, body: JSON.stringify(body) });
+let toastT; const toast = (msg) => { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); };
+document.querySelectorAll('[data-open]').forEach((b) => b.onclick = async () => {
+  const r = await post('/api/launch', { service: b.dataset.open }).catch(() => null);
+  toast(r && r.ok ? 'Opening on the PC' : 'Can’t reach the PC');
+});
+document.getElementById('save').onclick = async () => {
+  const profiles = {};
+  document.querySelectorAll('[data-profile]').forEach((i) => profiles[i.dataset.profile] = i.value.trim());
+  const r = await post('/api/config', { profile: document.getElementById('profile').value.trim(), profiles }).catch(() => null);
+  document.getElementById('saved').textContent = r && r.ok ? 'Saved' : 'Couldn’t save';
+};
+fetch('/api/doctor').then((r) => r.json()).then((cs) => {
+  const box = document.getElementById('checks'); box.textContent = '';
+  for (const c of cs) {
+    const d = document.createElement('div'); d.className = 'check' + (c.ok ? '' : ' bad');
+    const mark = document.createElement('i'); mark.textContent = c.ok ? '✓' : '!';
+    const name = document.createElement('b'); name.textContent = c.name;
+    const det = document.createElement('span'); det.textContent = c.detail + (!c.ok && c.fix ? ' Fix: ' + c.fix : '');
+    d.append(mark, name, det); box.append(d);
+  }
+});
+</script>
+</body>
+</html>

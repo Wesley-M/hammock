@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "services": [
+    {
+      "id": "netflix",
+      "glyph": "N",
+      "iconInk": true,
+      "name": "Netflix",
+      "color": "#E50914",
+      "home": "https://www.netflix.com/browse",
+      "androidPackage": "com.netflix.mediaclient",
+      "seek": "netflix",
+      "steps": [
+        {
+          "op": "rail",
+          "text": "continue watching|continuar assistindo|continuar a ver|seguir viendo",
+          "link": "/watch/",
+          "nav": true,
+          "timeout": 25
+        }
+      ],
+      "resumeText": "^(resume|retomar|continuar|play|assistir)\\b",
+      "skipText": "skip intro|skip recap|pular abertura|pular introdução|pular resumo|pular recapitulação",
+      "nextText": "next episode|próximo episódio",
+      "stillWatchingText": "continue watching|continuar assistindo|keep watching|^play$|^assistir$"
+    },
+    {
+      "id": "hbo",
+      "glyph": "HBO",
+      "name": "HBO Max",
+      "color": "#5B2E91",
+      "home": "https://play.hbomax.com/",
+      "androidPackage": "com.wbd.stream",
+      "seek": "video",
+      "steps": [
+        {
+          "op": "rail",
+          "text": "continue watching|continuar assistindo|continue assistindo|seguir viendo",
+          "timeout": 25
+        }
+      ],
+      "resumeText": "^(resume|retomar|continuar|continue|play|assistir|reproduzir)\\b",
+      "skipText": "skip intro|skip recap|pular abertura|pular introdução|pular resumo",
+      "nextText": "next episode|próximo episódio",
+      "stillWatchingText": "continue watching|continuar assistindo|keep watching|still here"
+    },
+    {
+      "id": "disney",
+      "glyph": "D+",
+      "name": "Disney+",
+      "color": "#0E47A1",
+      "home": "https://www.disneyplus.com/home",
+      "androidPackage": "com.disney.disneyplus",
+      "seek": "video",
+      "steps": [
+        {
+          "op": "rail",
+          "text": "continue watching|continuar assistindo|continue assistindo|seguir viendo",
+          "timeout": 25
+        }
+      ],
+      "resumeText": "^(resume|retomar|continuar|continue|play|assistir|reproduzir)\\b",
+      "skipText": "skip intro|skip recap|pular abertura|pular introdução|pular resumo",
+      "nextText": "next episode|próximo episódio",
+      "stillWatchingText": "continue watching|continuar assistindo|keep watching"
+    },
+    {
+      "id": "crunchyroll",
+      "glyph": "C",
+      "name": "Crunchyroll",
+      "color": "#F47521",
+      "home": "https://www.crunchyroll.com/",
+      "androidPackage": "com.crunchyroll.crunchyroid",
+      "seek": "video",
+      "fullscreenKey": "f",
+      "steps": [
+        {
+          "op": "rail",
+          "text": "continue watching|continue assistindo|continuar assistindo|seguir viendo",
+          "link": "/watch/",
+          "nav": true,
+          "timeout": 25
+        }
+      ],
+      "resumeText": "^(resume|retomar|continuar|continue|play|assistir)\\b",
+      "skipText": "skip intro|skip opening|skip recap|pular abertura|pular introdução|pular recapitulação",
+      "nextText": "next episode|próximo episódio",
+      "stillWatchingText": "continue watching|continue assistindo|keep watching"
+    },
+    {
+      "id": "youtube",
+      "glyph": "Y",
+      "name": "YouTube",
+      "color": "#CC0000",
+      "home": "https://www.youtube.com/tv",
+      "androidPackage": "com.google.android.youtube",
+      "userAgent": "Mozilla/5.0 (PS4; Leanback Shell) Gecko/20100101 Firefox/65.0 LeanbackShell/01.00.01.75 Sony PS4/ (PS4, , no, CH)",
+      "seek": "video",
+      "cast": true,
+      "noSettle": true,
+      "steps": []
+    }
+  ]
+}

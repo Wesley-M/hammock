@@ -1,0 +1,228 @@
+package main
+
+import (
+	"embed"
+	"encoding/json"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+
+	qrcode "github.com/skip2/go-qrcode"
+)
+
+//go:embed web
+var webFS embed.FS
+
+var pages = template.Must(template.ParseFS(webFS, "web/remote.html", "web/setup.html"))
+
+type Server struct {
+	cfg   *Config
+	rules *RuleStore
+	ctl   Controller
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	static, _ := fs.Sub(webFS, "web")
+	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
+	mux.HandleFunc("GET /{$}", s.root)
+	mux.HandleFunc("GET /r/{id}", s.remote)
+	mux.HandleFunc("GET /manifest/{id}", s.manifest)
+	mux.HandleFunc("GET /setup", s.setup)
+	mux.HandleFunc("GET /qr.png", s.qr)
+	mux.HandleFunc("GET /api/state", s.state)
+	mux.HandleFunc("GET /api/doctor", s.doctor)
+	mux.HandleFunc("POST /api/launch", s.launch)
+	mux.HandleFunc("POST /api/cmd", s.cmd)
+	mux.HandleFunc("POST /api/config", s.saveConfig)
+	return mux
+}
+
+func (s *Server) baseURL() string { return fmt.Sprintf("http://%s:%d", lanIP(), s.cfg.Port) }
+
+// appLink opens the service's Android app from the remote page.
+func appLink(svc Service) string {
+	u, err := url.Parse(svc.Home)
+	if err != nil || svc.AndroidPackage == "" {
+		return svc.Home
+	}
+	return fmt.Sprintf("intent://%s%s#Intent;scheme=https;package=%s;S.browser_fallback_url=%s;end",
+		u.Host, u.Path, svc.AndroidPackage, url.QueryEscape(svc.Home))
+}
+
+type svcView struct {
+	Service
+	AppLink string
+}
+
+func (s *Server) views() []svcView {
+	var out []svcView
+	for _, svc := range s.rules.Rules().Services {
+		out = append(out, svcView{svc, appLink(svc)})
+	}
+	return out
+}
+
+func (s *Server) root(w http.ResponseWriter, r *http.Request) {
+	if st := s.ctl.State(); st.Service != "" && st.Phase != "idle" {
+		http.Redirect(w, r, "/r/"+st.Service+"?view=1", http.StatusFound)
+		return
+	}
+	http.Redirect(w, r, "/setup", http.StatusFound)
+}
+
+func (s *Server) remote(w http.ResponseWriter, r *http.Request) {
+	svc, ok := s.rules.Rules().Get(r.PathValue("id"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	_ = pages.ExecuteTemplate(w, "remote.html", map[string]any{
+		"S": svcView{svc, appLink(svc)}, "All": s.views(),
+	})
+}
+
+func (s *Server) manifest(w http.ResponseWriter, r *http.Request) {
+	svc, ok := s.rules.Rules().Get(strings.TrimSuffix(r.PathValue("id"), ".json"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "application/manifest+json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"name": svc.Name + " → PC", "short_name": svc.Name + " → PC",
+		"start_url": "/r/" + svc.ID, "scope": "/", "display": "standalone",
+		"background_color": "#0b0d12", "theme_color": "#0b0d12",
+		"icons": []map[string]string{{"src": "/static/icons/" + svc.ID + ".png", "sizes": "512x512", "type": "image/png"}},
+	})
+}
+
+func isLocal(r *http.Request) bool {
+	host, _, _ := net.SplitHostPort(r.RemoteAddr)
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	_ = pages.ExecuteTemplate(w, "setup.html", map[string]any{
+		"All": s.views(), "Base": s.baseURL(), "OnPC": isLocal(r),
+		"Version": version, "Rules": s.rules.Source(), "Profiles": s.cfg.ProfilesCopy(), "Profile": s.cfg.DefaultProfile(),
+	})
+}
+
+func (s *Server) qr(w http.ResponseWriter, r *http.Request) {
+	png, err := qrcode.Encode(s.baseURL()+"/setup", qrcode.Medium, 360)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	_, _ = w.Write(png)
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func fail(w http.ResponseWriter, code int, msg string) {
+	writeJSON(w, code, map[string]string{"error": msg})
+}
+
+// guard rejects posts that didn't come from our own pages: other websites
+// can't set a custom header on a cross-site request without permission.
+func guard(w http.ResponseWriter, r *http.Request, into any) bool {
+	if r.Header.Get("X-Hammock") != "1" {
+		fail(w, http.StatusForbidden, "missing X-Hammock header")
+		return false
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(into); err != nil {
+		fail(w, http.StatusBadRequest, "bad JSON")
+		return false
+	}
+	return true
+}
+
+func (s *Server) state(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, s.ctl.State()) }
+
+func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Service string `json:"service"`
+	}
+	if !guard(w, r, &req) {
+		return
+	}
+	if err := s.ctl.Launch(req.Service); err != nil {
+		fail(w, http.StatusNotFound, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+func (s *Server) cmd(w http.ResponseWriter, r *http.Request) {
+	var c Cmd
+	if !guard(w, r, &c) {
+		return
+	}
+	if err := s.ctl.Command(c); err != nil {
+		fail(w, http.StatusConflict, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+func (s *Server) saveConfig(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Profile  string            `json:"profile"`
+		Profiles map[string]string `json:"profiles"`
+	}
+	if !guard(w, r, &req) {
+		return
+	}
+	clean := map[string]string{}
+	for id, name := range req.Profiles {
+		if _, ok := s.rules.Rules().Get(id); ok {
+			clean[id] = strings.TrimSpace(name)
+		}
+	}
+	s.cfg.SetProfiles(strings.TrimSpace(req.Profile), clean)
+	if err := s.cfg.Save(); err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+func (s *Server) doctor(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, allChecks(s.cfg, s.rules, false))
+}
+
+func allChecks(cfg *Config, rules *RuleStore, fix bool) []Check {
+	var out []Check
+	c := Check{Name: "Chrome is installed", Fix: "Install Google Chrome, or set chromePath in config.json"}
+	exe := cfg.ChromePath
+	if exe == "" {
+		exe = findChrome()
+	}
+	if exe != "" {
+		c.OK, c.Detail = true, exe
+	} else {
+		c.Detail = "couldn't find Chrome or Edge"
+	}
+	out = append(out, c)
+	out = append(out, platChecks(fix)...)
+	out = append(out, Check{
+		Name: "Address the phone uses", OK: true,
+		Detail: fmt.Sprintf("http://%s:%d — reserve this IP for the PC in your router so the home-screen icons keep working", lanIP(), cfg.Port),
+	})
+	out = append(out, Check{Name: "Service rules", OK: true, Detail: rules.Source()})
+	return out
+}
