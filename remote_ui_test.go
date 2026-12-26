@@ -44,16 +44,15 @@ func TestRemotePadGestures(t *testing.T) {
 	ts := httptest.NewServer((&Server{cfg: cfg, rules: NewRuleStore(cfg.DataDir), ctl: rec}).Handler())
 	defer ts.Close()
 
-	tab, err := browser.ensureBrowser()
-	if err != nil {
+	b := browser.browser()
+	if err := b.Open("", ts.URL+"/r/netflix"); err != nil {
 		t.Fatal(err)
 	}
-	if err := browser.run(tab, 20*time.Second, chromedp.Navigate(ts.URL+"/r/netflix")); err != nil {
-		t.Fatal(err)
-	}
+	win := b.(*windowBrowser)
+	tab := win.tabCtx()
 	time.Sleep(800 * time.Millisecond)
 	var r struct{ X, Y, W, H float64 }
-	if err := browser.eval(tab, `(() => { const b = document.getElementById('pad').getBoundingClientRect(); return {X: b.left, Y: b.top, W: b.width, H: b.height}; })()`, &r); err != nil {
+	if err := browser.eval(b, "", `(() => { const b = document.getElementById('pad').getBoundingClientRect(); return {X: b.left, Y: b.top, W: b.width, H: b.height}; })()`, &r); err != nil {
 		t.Fatal(err)
 	}
 	if r.W < 200 || r.H < 150 {
@@ -68,7 +67,7 @@ func TestRemotePadGestures(t *testing.T) {
 	}
 	tap := func(fx float64) {
 		x, y := r.X+r.W*fx, r.Y+r.H/2
-		_ = browser.run(tab, 5*time.Second, mouse(input.DispatchMouseEventTypeMousePressed, x, y), mouse(input.DispatchMouseEventTypeMouseReleased, x, y))
+		_ = win.do(tab, 5*time.Second, mouse(input.DispatchMouseEventTypeMousePressed, x, y), mouse(input.DispatchMouseEventTypeMouseReleased, x, y))
 		time.Sleep(200 * time.Millisecond)
 	}
 	drag := func(fx0, fy0, fx1, fy1 float64) {
@@ -79,7 +78,7 @@ func TestRemotePadGestures(t *testing.T) {
 			steps = append(steps, mouse(input.DispatchMouseEventTypeMouseMoved, x0+(x1-x0)*f, y0+(y1-y0)*f))
 		}
 		steps = append(steps, mouse(input.DispatchMouseEventTypeMouseReleased, x1, y1))
-		_ = browser.run(tab, 5*time.Second, steps...)
+		_ = win.do(tab, 5*time.Second, steps...)
 		time.Sleep(200 * time.Millisecond)
 	}
 	_ = context.Background

@@ -25,10 +25,21 @@
   {{end}}
 
   <section class="step">
-    <h2><i>1</i>Sign in on the PC, once</h2>
-    <p>Hammock uses its own Chrome window, which starts signed out. Open each service on the PC and sign in there with the PC's keyboard. It stays signed in after that.</p>
-    <div class="list">
-      {{range .All}}{{if not .Cast}}<div class="item"><img src="/static/icons/{{.ID}}.png" alt=""><span>{{.Name}}</span><button class="key" data-open="{{.ID}}">Open on PC</button></div>{{end}}{{end}}
+    <h2><i>1</i>Add Hammock to Chrome, once</h2>
+    <p>Hammock plays in the PC's own Chrome, which is already signed in to everything. A small extension lets it do that. Nothing to sign in to, nothing to type.</p>
+    <div class="check hide" id="extOK"><i>✓</i><b>Connected</b><span>Chrome on the PC is ready.</span></div>
+    <div id="extTodo">
+      {{if .OnPC}}
+      <ol>
+        <li>Tap <b>Show me</b>. Chrome's extensions page and a folder open.</li>
+        <li>On the extensions page, turn on <b>Developer mode</b> (top right).</li>
+        <li>Drag the folder onto the page, or click <b>Load unpacked</b> and pick it.</li>
+      </ol>
+      <button class="key go" id="extShow">Show me</button>
+      <p class="fine" id="extFolder"></p>
+      {{else}}
+      <p>Do this step at the PC: open <b>{{.Base}}/setup</b> in Chrome there.</p>
+      {{end}}
     </div>
   </section>
 
@@ -80,6 +91,16 @@ document.querySelectorAll('[data-open]').forEach((b) => b.onclick = async () => 
   const r = await post('/api/launch', { service: b.dataset.open }).catch(() => null);
   toast(r && r.ok ? 'Opening on the PC' : 'Can’t reach the PC');
 });
+const extPoll = async () => {
+  const j = await fetch('/api/ext', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+  if (!j) return;
+  document.getElementById('extOK').classList.toggle('hide', !j.connected);
+  document.getElementById('extTodo').classList.toggle('hide', j.connected);
+  const f = document.getElementById('extFolder'); if (f) f.textContent = 'The folder: ' + j.folder;
+};
+extPoll(); setInterval(extPoll, 2000);
+const extShow = document.getElementById('extShow');
+if (extShow) extShow.onclick = async () => { const r = await post('/api/ext/show', {}).catch(() => null); toast(r && r.ok ? 'Opened on the PC' : 'Couldn’t open Chrome'); };
 document.getElementById('save').onclick = async () => {
   const profiles = {};
   document.querySelectorAll('[data-profile]').forEach((i) => profiles[i.dataset.profile] = i.value.trim());

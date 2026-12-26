@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Hammock",
+  "version": "1.0",
+  "description": "Lets the Hammock agent on this computer open and control one window for what you're watching.",
+  "minimum_chrome_version": "125",
+  "permissions": ["debugger", "storage", "alarms"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": { "service_worker": "sw.js" },
+  "action": { "default_title": "Hammock: click to pair again with the agent on this computer" },
+  "icons": { "128": "icon.png" }
+}

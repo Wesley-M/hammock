@@ -54,6 +54,7 @@ func runAgent(args []string) {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
 	dev := fs.Bool("dev", false, "windowed Chrome, log to the terminal")
 	fs.BoolVar(&cfg.Headless, "headless", false, "run Chrome without a window (tests)")
+	fs.BoolVar(&cfg.OwnWindow, "own-window", cfg.OwnWindow, "use a separate, signed-out Chrome instead of the everyday one")
 	fs.IntVar(&cfg.Port, "port", cfg.Port, "port to listen on")
 	_ = fs.Parse(args)
 	if *dev {
@@ -70,7 +71,11 @@ func runAgent(args []string) {
 	rules := NewRuleStore(cfg.DataDir)
 	go rules.RefreshLoop()
 	player := NewPlayer(cfg, rules)
-	srv := &Server{cfg: cfg, rules: rules, ctl: player, screenFn: player.Screen}
+	extDir, err := writeExtension(cfg)
+	if err != nil {
+		log.Printf("couldn't write the Chrome extension: %v", err)
+	}
+	srv := &Server{cfg: cfg, rules: rules, ctl: player, screenFn: player.Screen, ext: player.hub, extDir: extDir}
 	log.Printf("hammock %s listening — phone setup page: http://%s:%d/setup", version, lanIP(), cfg.Port)
 	log.Fatal(http.Serve(ln, srv.Handler()))
 }

@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os/exec"
 	"strings"
 
 	qrcode "github.com/skip2/go-qrcode"
@@ -23,6 +24,9 @@ type Server struct {
 	cfg   *Config
 	rules *RuleStore
 	ctl   Controller
+	// ext is the link to the Hammock extension in the PC's Chrome; nil in tests.
+	ext    *ExtHub
+	extDir string
 	// screenFn shows what Hammock's Chrome is displaying; nil in tests.
 	screenFn func() (Screen, error)
 }
@@ -38,6 +42,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /qr.png", s.qr)
 	mux.HandleFunc("GET /api/state", s.state)
 	mux.HandleFunc("GET /api/doctor", s.doctor)
+	if s.ext != nil {
+		mux.HandleFunc("GET /ext/poll", s.ext.poll)
+		mux.HandleFunc("POST /ext/push", s.ext.push)
+	}
+	mux.HandleFunc("GET /api/ext", s.extInfo)
+	mux.HandleFunc("POST /api/ext/show", s.extShow)
 	mux.HandleFunc("GET /api/screen", s.screen)
 	mux.HandleFunc("GET /api/screen.png", s.screen)
 	mux.HandleFunc("POST /api/launch", s.launch)
@@ -205,6 +215,40 @@ func (s *Server) saveConfig(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+// extInfo tells the setup page whether Chrome's Hammock extension is
+// connected and where its folder is.
+func (s *Server) extInfo(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, map[string]any{"connected": s.ext != nil && s.ext.Connected(), "folder": s.extDir})
+}
+
+// extShow opens Chrome's extensions page and the extension's folder on the
+// PC, the two things needed to add it.
+func (s *Server) extShow(w http.ResponseWriter, r *http.Request) {
+	if !guard(w, r, &struct{}{}) {
+		return
+	}
+	if !isLocal(r) {
+		fail(w, 403, "Do this at the PC")
+		return
+	}
+	exe := s.cfg.ChromePath
+	if exe == "" {
+		exe = findChrome()
+	}
+	if exe == "" || s.extDir == "" {
+		fail(w, 503, "Chrome isn't installed on this PC")
+		return
+	}
+	cmd := exec.Command(exe, "chrome://extensions")
+	if err := cmd.Start(); err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	go func() { _ = cmd.Wait() }()
+	openURL(s.extDir)
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
 // screen answers "what is the PC showing?": the address as JSON, or the
 // picture itself at /api/screen.png.
 func (s *Server) screen(w http.ResponseWriter, r *http.Request) {
@@ -227,7 +271,21 @@ func (s *Server) screen(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) doctor(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, allChecks(s.cfg, s.rules, false))
+	writeJSON(w, 200, s.checks(false))
+}
+
+func (s *Server) checks(fix bool) []Check {
+	out := allChecks(s.cfg, s.rules, fix)
+	if s.ext == nil || s.cfg.OwnWindow || s.cfg.Headless {
+		return out
+	}
+	c := Check{Name: "Hammock extension in Chrome", Fix: "Add it from step 1 on this page, and keep Chrome open on the PC"}
+	if s.ext.Connected() {
+		c.OK, c.Detail = true, "connected"
+	} else {
+		c.Detail = "not answering (Chrome is closed, or the extension isn't added yet)"
+	}
+	return append([]Check{c}, out...)
 }
 
 func allChecks(cfg *Config, rules *RuleStore, fix bool) []Check {

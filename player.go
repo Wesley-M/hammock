@@ -10,14 +10,6 @@ import (
 	"math"
 	"sync"
 	"time"
-
-	"github.com/chromedp/cdproto/browser"
-	"github.com/chromedp/cdproto/cdp"
-	"github.com/chromedp/cdproto/emulation"
-	"github.com/chromedp/cdproto/input"
-	"github.com/chromedp/cdproto/page"
-	"github.com/chromedp/chromedp"
-	"github.com/chromedp/chromedp/kb"
 )
 
 //go:embed web/inject.js
@@ -82,22 +74,18 @@ type Player struct {
 	resumedAt    float64
 	userPaused   bool
 	launchCancel context.CancelFunc
-	tab          context.Context
-	closeBrowser context.CancelFunc
-	realUA       string
-	videoCtx     context.Context // frame that holds the video when it isn't the top page
-	frames       map[string]context.Context
+	br           Browser
+	hub          *ExtHub
+	videoFrame   frame // where the video is when it isn't the top page
 	lastFrameTry time.Time
 	sleepTimer   *time.Timer
 	sleepAt      time.Time
 	cached       *VideoState
 	cachedAt     time.Time
-
-	runMu sync.Mutex // one Chrome call at a time
 }
 
 func NewPlayer(cfg *Config, rules *RuleStore) *Player {
-	p := &Player{cfg: cfg, rules: rules, phase: "idle", resumedAt: -1}
+	p := &Player{cfg: cfg, rules: rules, phase: "idle", resumedAt: -1, hub: newExtHub(cfg.DataDir)}
 	go p.watchdog()
 	return p
 }
@@ -109,120 +97,50 @@ func (p *Player) setPhase(phase, msg string) {
 	log.Printf("phase=%s %s", phase, msg)
 }
 
-// ---- Chrome session ----
+// ---- the browser ----
 
-func (p *Player) tabCtx() context.Context {
+// live returns the open browser window, or nil.
+func (p *Player) live() Browser {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.tab != nil && p.tab.Err() == nil {
-		return p.tab
+	if p.br != nil && p.br.Alive() {
+		return p.br
 	}
 	return nil
 }
 
-func (p *Player) ensureBrowser() (context.Context, error) {
-	if t := p.tabCtx(); t != nil {
-		return t, nil
+// browser returns the open window or prepares a new one. By default that is
+// the PC's everyday Chrome, driven through the Hammock extension, because it
+// is already signed in everywhere. Tests and "ownWindow" use a separate one.
+func (p *Player) browser() Browser {
+	if b := p.live(); b != nil {
+		return b
 	}
-	exe := p.cfg.ChromePath
-	if exe == "" {
-		exe = findChrome()
-	}
-	if exe == "" {
-		return nil, errors.New("Chrome isn't installed on this PC")
-	}
-	opts := []chromedp.ExecAllocatorOption{
-		chromedp.ExecPath(exe),
-		chromedp.NoFirstRun,
-		chromedp.NoDefaultBrowserCheck,
-		chromedp.UserDataDir(p.cfg.ProfileDir),
-		// Resume with sound without a click, and keep prompts off the big screen.
-		chromedp.Flag("autoplay-policy", "no-user-gesture-required"),
-		chromedp.Flag("hide-crash-restore-bubble", true),
-		chromedp.Flag("disable-session-crashed-bubble", true),
-		chromedp.Flag("disable-features", "Translate"),
-	}
-	switch {
-	case p.cfg.Headless:
-		opts = append(opts, chromedp.Headless, chromedp.WindowSize(1280, 720), chromedp.Flag("mute-audio", true))
-	case p.cfg.Kiosk:
-		opts = append(opts, chromedp.Flag("kiosk", true))
-	default:
-		opts = append(opts, chromedp.WindowSize(1280, 760))
-	}
-	allocCtx, allocCancel := chromedp.NewExecAllocator(context.Background(), opts...)
-	tab, tabCancel := chromedp.NewContext(allocCtx)
-	var ua string
-	// The first call starts the browser; it must not carry a timeout.
-	err := chromedp.Do(tab, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
-		res, err := cdp.Call(ctx, t, browser.GetVersion, cdp.Empty{})
-		ua = res.UserAgent
-		return err
-	}))
-	if err != nil {
-		tabCancel()
-		allocCancel()
-		return nil, fmt.Errorf("couldn't start Chrome: %w", err)
+	var b Browser
+	if p.cfg.Headless || p.cfg.OwnWindow {
+		b = &windowBrowser{cfg: p.cfg}
+	} else {
+		b = &extBrowser{hub: p.hub, cfg: p.cfg}
 	}
 	p.mu.Lock()
-	p.tab = tab
-	p.closeBrowser = func() { tabCancel(); allocCancel() }
-	p.realUA = ua
-	p.videoCtx, p.frames = nil, map[string]context.Context{}
+	p.br, p.videoFrame = b, ""
 	p.mu.Unlock()
-	return tab, nil
+	return b
 }
 
 func (p *Player) shutdownBrowser() {
 	p.mu.Lock()
-	tab, closeFn := p.tab, p.closeBrowser
-	p.tab, p.closeBrowser, p.videoCtx, p.frames, p.cached = nil, nil, nil, nil, nil
+	b := p.br
+	p.br, p.videoFrame, p.cached = nil, "", nil
 	p.mu.Unlock()
-	if tab == nil {
-		return
+	if b != nil {
+		b.Close()
 	}
-	if tab.Err() == nil {
-		// Graceful close so cookies and the playback position get flushed.
-		done := make(chan struct{})
-		go func() { _ = chromedp.Cancel(tab); close(done) }()
-		select {
-		case <-done:
-		case <-time.After(8 * time.Second):
-		}
-	}
-	closeFn()
-}
-
-func (p *Player) run(ctx context.Context, timeout time.Duration, actions ...chromedp.Action[chromedp.Void]) error {
-	p.runMu.Lock()
-	defer p.runMu.Unlock()
-	tctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	return chromedp.Do(tctx, actions...)
 }
 
 // eval runs one of the inject.js helpers in the page and decodes its result.
-func (p *Player) eval(ctx context.Context, expr string, out any) error {
-	p.runMu.Lock()
-	defer p.runMu.Unlock()
-	tctx, cancel := context.WithTimeout(ctx, 6*time.Second)
-	defer cancel()
-	v, err := chromedp.Run(tctx, chromedp.Evaluate[any](injectJS+"\n"+expr))
-	if err != nil {
-		return err
-	}
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(b, out)
-}
-
-func call[P, R any](c cdp.Command[P, R], params P) chromedp.Action[chromedp.Void] {
-	return chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
-		_, err := cdp.Call(ctx, t, c, params)
-		return err
-	})
+func (p *Player) eval(b Browser, f frame, expr string, out any) error {
+	return b.Eval(f, injectJS+"\n"+expr, out)
 }
 
 func js(fn string, args ...any) string {
@@ -237,48 +155,27 @@ func js(fn string, args ...any) string {
 	return s + ")"
 }
 
-func (p *Player) clickAt(tab context.Context, x, y float64) error {
-	return p.run(tab, 5*time.Second,
-		call(input.DispatchMouseEvent, input.DispatchMouseEventParams{Type: input.DispatchMouseEventTypeMouseMoved, X: x, Y: y}),
-		chromedp.Sleep(120*time.Millisecond),
-		chromedp.MouseClickXY(x, y),
-	)
-}
-
-var keyMap = map[string]string{
-	"up": kb.ArrowUp, "down": kb.ArrowDown, "left": kb.ArrowLeft, "right": kb.ArrowRight,
-	"enter": kb.Enter, "back": kb.Escape, "tab": kb.Tab, "space": " ", "f": "f", "m": "m",
-}
-
-func (p *Player) pressKey(tab context.Context, name string) error {
-	k, ok := keyMap[name]
-	if !ok {
-		return fmt.Errorf("unknown key %q", name)
-	}
-	return p.run(tab, 5*time.Second, chromedp.KeyEvent(k))
-}
-
 // ---- video state (top page first, then cross-site iframes) ----
 
-func (p *Player) videoState(tab context.Context) (context.Context, VideoState) {
+func (p *Player) videoState(b Browser) (frame, VideoState) {
 	p.mu.Lock()
-	vctx := p.videoCtx
+	vf := p.videoFrame
 	p.mu.Unlock()
 	var top VideoState
-	if vctx != nil && vctx.Err() == nil {
+	if vf != "" {
 		var st VideoState
-		if err := p.eval(vctx, js("state"), &st); err == nil && st.Has {
-			return vctx, st
+		if err := p.eval(b, vf, js("state"), &st); err == nil && st.Has {
+			return vf, st
 		}
 	}
-	if err := p.eval(tab, js("state"), &top); err == nil && top.Has {
+	if err := p.eval(b, "", js("state"), &top); err == nil && top.Has {
 		p.mu.Lock()
-		p.videoCtx = nil
+		p.videoFrame = ""
 		p.mu.Unlock()
-		return tab, top
+		return "", top
 	}
-	// Some players live in an iframe from another site; Chrome exposes those
-	// as separate targets. Looking is slowish, so do it at most every 3s.
+	// Some players live in an iframe from another site, which Chrome runs
+	// separately. Looking is slowish, so do it at most every 3s.
 	p.mu.Lock()
 	tooSoon := time.Since(p.lastFrameTry) < 3*time.Second
 	if !tooSoon {
@@ -286,52 +183,20 @@ func (p *Player) videoState(tab context.Context) (context.Context, VideoState) {
 	}
 	p.mu.Unlock()
 	if tooSoon {
-		return tab, top
+		return "", top
 	}
-	targets, err := chromedp.Targets(tab)
-	if err != nil {
-		return tab, top
-	}
-	for _, t := range targets {
-		if t.Type != "iframe" {
-			continue
-		}
-		id := string(t.TargetID)
-		p.mu.Lock()
-		if p.frames == nil {
-			p.frames = map[string]context.Context{}
-		}
-		fctx := p.frames[id]
-		if fctx == nil || fctx.Err() != nil {
-			fctx, _ = chromedp.NewContext(tab, chromedp.WithTargetID(t.TargetID))
-			p.frames[id] = fctx
-			// The first call on a context attaches to the frame and must not
-			// carry a timeout, or the attachment dies with it.
-			ready := make(chan error, 1)
-			go func(c context.Context) { ready <- chromedp.Do(c) }(fctx)
-			p.mu.Unlock()
-			select {
-			case err := <-ready:
-				if err != nil {
-					continue
-				}
-			case <-time.After(5 * time.Second):
-				continue
-			}
-			p.mu.Lock()
-		}
-		p.mu.Unlock()
+	for _, f := range b.Frames() {
 		var st VideoState
-		if err := p.eval(fctx, js("state"), &st); err == nil && st.Has {
+		if err := p.eval(b, f, js("state"), &st); err == nil && st.Has {
 			st.Title, st.URL = top.Title, top.URL
 			st.Big = true
 			p.mu.Lock()
-			p.videoCtx = fctx
+			p.videoFrame = f
 			p.mu.Unlock()
-			return fctx, st
+			return f, st
 		}
 	}
-	return tab, top
+	return "", top
 }
 
 // ---- launching ----
@@ -377,32 +242,18 @@ func (p *Player) doLaunch(ctx context.Context, svc Service) error {
 		}
 	}
 	p.setPhase("opening", "")
-	tab, err := p.ensureBrowser()
-	if err != nil {
+	b := p.browser()
+	if err := b.Open(svc.UserAgent, svc.Home); err != nil {
 		return err
 	}
 	platWake()
-	ua := svc.UserAgent
-	if ua == "" {
-		p.mu.Lock()
-		ua = p.realUA
-		p.mu.Unlock()
-	}
-	_ = p.run(tab, 5*time.Second, call(emulation.SetUserAgentOverride, emulation.SetUserAgentOverrideParams{UserAgent: ua}))
-	if err := p.run(tab, 30*time.Second, chromedp.Navigate(svc.Home)); err != nil && ctx.Err() == nil {
-		if tab.Err() != nil {
-			return errors.New("Chrome was closed")
-		}
-		log.Printf("navigate %s: %v (continuing)", svc.Home, err)
-	}
-	_ = p.run(tab, 5*time.Second, call(page.BringToFront, cdp.Empty{}))
 	if ctx.Err() != nil {
 		return nil
 	}
 
 	p.setPhase("finding", "")
 	for _, st := range svc.Steps {
-		if err := p.runStep(ctx, tab, svc, st); err != nil {
+		if err := p.runStep(ctx, b, svc, st); err != nil {
 			if ctx.Err() != nil {
 				return nil
 			}
@@ -418,12 +269,12 @@ func (p *Player) doLaunch(ctx context.Context, svc Service) error {
 	}
 
 	p.setPhase("starting", "")
-	st, err := p.waitVideo(ctx, tab, svc, 45*time.Second)
+	st, err := p.waitVideo(ctx, b, svc, 45*time.Second)
 	if err != nil {
 		return err
 	}
 	if svc.FullscreenKey != "" {
-		_ = p.pressKey(tab, svc.FullscreenKey)
+		_ = b.Key(svc.FullscreenKey)
 	}
 	p.mu.Lock()
 	p.resumedAt = st.T
@@ -441,23 +292,23 @@ func stepTimeout(st Step, def float64) time.Duration {
 }
 
 // poll calls find until it reports a hit or the timeout passes.
-func (p *Player) poll(ctx, tab context.Context, timeout time.Duration, expr string) (point, bool) {
+func (p *Player) poll(ctx context.Context, b Browser, timeout time.Duration, expr string) (point, bool) {
 	deadline := time.Now().Add(timeout)
 	for {
 		var pt point
-		if err := p.eval(tab, expr, &pt); err == nil && pt.Found {
+		if err := p.eval(b, "", expr, &pt); err == nil && pt.Found {
 			return pt, true
 		}
-		if time.Now().After(deadline) || tab.Err() != nil || !sleepCtx(ctx, 700*time.Millisecond) {
+		if time.Now().After(deadline) || !b.Alive() || !sleepCtx(ctx, 700*time.Millisecond) {
 			return pt, false
 		}
 	}
 }
 
-func (p *Player) runStep(ctx, tab context.Context, svc Service, st Step) error {
+func (p *Player) runStep(ctx context.Context, b Browser, svc Service, st Step) error {
 	switch st.Op {
 	case "profile":
-		p.pickProfile(tab, svc)
+		p.pickProfile(b, svc)
 		return nil
 	case "rail":
 		// A "Who's watching?" screen can sit in front of the home page, so
@@ -467,49 +318,49 @@ func (p *Player) runStep(ctx, tab context.Context, svc Service, st Step) error {
 		var lastPick time.Time
 		picks := 0
 		for {
-			if err := p.eval(tab, js("rail", st.Text, st.Link), &pt); err == nil && pt.Found {
+			if err := p.eval(b, "", js("rail", st.Text, st.Link), &pt); err == nil && pt.Found {
 				break
 			}
-			if picks < 2 && time.Since(lastPick) > 4*time.Second && p.pickProfile(tab, svc) {
+			if picks < 2 && time.Since(lastPick) > 4*time.Second && p.pickProfile(b, svc) {
 				picks++
 				lastPick = time.Now()
 				deadline = deadline.Add(8 * time.Second)
 			}
-			if time.Now().After(deadline) || tab.Err() != nil || !sleepCtx(ctx, 700*time.Millisecond) {
+			if time.Now().After(deadline) || !b.Alive() || !sleepCtx(ctx, 700*time.Millisecond) {
 				var login bool
-				if err := p.eval(tab, js("login"), &login); err == nil && login {
+				if err := p.eval(b, "", js("login"), &login); err == nil && login {
 					return fmt.Errorf("%s is asking you to sign in. Sign in once on the PC; it stays signed in after that.", svc.Name)
 				}
 				return fmt.Errorf("Couldn't find “Continue Watching” on %s. Check the PC is signed in and the right profile is picked.", svc.Name)
 			}
 		}
 		if st.Nav && pt.Href != "" {
-			if err := p.run(tab, 30*time.Second, chromedp.Navigate(pt.Href)); err != nil && tab.Err() == nil {
+			if err := b.Navigate(pt.Href); err != nil && b.Alive() {
 				log.Printf("navigate tile: %v (continuing)", err)
 			}
 			return nil
 		}
 		sleepCtx(ctx, 300*time.Millisecond)
-		return p.clickAt(tab, pt.X, pt.Y)
+		return b.Click(pt.X, pt.Y)
 	case "click":
-		pt, ok := p.poll(ctx, tab, stepTimeout(st, 10), js("css", st.Selector))
+		pt, ok := p.poll(ctx, b, stepTimeout(st, 10), js("css", st.Selector))
 		if !ok {
 			return fmt.Errorf("%s: couldn't find %s", svc.Name, st.Selector)
 		}
-		return p.clickAt(tab, pt.X, pt.Y)
+		return b.Click(pt.X, pt.Y)
 	case "clickText":
-		pt, ok := p.poll(ctx, tab, stepTimeout(st, 10), js("text", st.Text))
+		pt, ok := p.poll(ctx, b, stepTimeout(st, 10), js("text", st.Text))
 		if !ok {
 			return fmt.Errorf("%s: couldn't find a “%s” button", svc.Name, st.Text)
 		}
-		return p.clickAt(tab, pt.X, pt.Y)
+		return b.Click(pt.X, pt.Y)
 	case "goto":
-		return p.run(tab, 30*time.Second, chromedp.Navigate(st.URL))
+		return b.Navigate(st.URL)
 	case "sleep":
 		sleepCtx(ctx, stepTimeout(st, 1))
 		return nil
 	case "key":
-		return p.pressKey(tab, st.Key)
+		return b.Key(st.Key)
 	}
 	return fmt.Errorf("unknown step %q", st.Op)
 }
@@ -523,47 +374,36 @@ type Screen struct {
 }
 
 func (p *Player) Screen() (Screen, error) {
-	tab := p.tabCtx()
-	if tab == nil || tab.Err() != nil {
-		return Screen{}, fmt.Errorf("Chrome isn't open on the PC")
+	b := p.live()
+	if b == nil {
+		return Screen{}, errors.New("Nothing is open on the PC")
 	}
-	p.runMu.Lock()
-	defer p.runMu.Unlock()
-	tctx, cancel := context.WithTimeout(tab, 8*time.Second)
-	defer cancel()
-	var s Screen
-	var err error
-	if s.URL, err = chromedp.Run(tctx, chromedp.Location()); err != nil {
-		return s, err
-	}
-	s.Title, _ = chromedp.Run(tctx, chromedp.Title())
-	s.PNG, err = chromedp.Run(tctx, chromedp.CaptureScreenshot())
-	return s, err
+	return b.Screen()
 }
 
 // pickProfile clicks the configured profile if a tile for it is on screen.
-func (p *Player) pickProfile(tab context.Context, svc Service) bool {
+func (p *Player) pickProfile(b Browser, svc Service) bool {
 	name := p.cfg.Profile(svc.ID)
 	if name == "" {
 		return false
 	}
 	var pt point
-	if err := p.eval(tab, js("profile", name), &pt); err != nil || !pt.Found {
+	if err := p.eval(b, "", js("profile", name), &pt); err != nil || !pt.Found {
 		return false
 	}
 	log.Printf("picking profile %q", name)
-	return p.clickAt(tab, pt.X, pt.Y) == nil
+	return b.Click(pt.X, pt.Y) == nil
 }
 
 // waitVideo waits for the show itself to be playing: a large, unmuted video
 // whose clock is moving. Muted hero trailers on browse pages don't count.
-func (p *Player) waitVideo(ctx, tab context.Context, svc Service, timeout time.Duration) (VideoState, error) {
+func (p *Player) waitVideo(ctx context.Context, b Browser, svc Service, timeout time.Duration) (VideoState, error) {
 	deadline := time.Now().Add(timeout)
 	var lastT float64 = -1
 	var lastClick time.Time
 	pausedPolls := 0
 	for {
-		vctx, st := p.videoState(tab)
+		vf, st := p.videoState(b)
 		if st.Has && st.Big && !st.Muted && !st.Paused && st.T > 0 {
 			if lastT >= 0 && st.T != lastT {
 				return st, nil
@@ -575,19 +415,19 @@ func (p *Player) waitVideo(ctx, tab context.Context, svc Service, timeout time.D
 				pausedPolls++
 				if pausedPolls >= 3 {
 					var r struct{ Ok bool }
-					_ = p.eval(vctx, js("cmd", "play", 0, svc.Seek), &r)
+					_ = p.eval(b, vf, js("cmd", "play", 0, svc.Seek), &r)
 					pausedPolls = 0
 				}
 			} else if svc.ResumeText != "" && time.Since(lastClick) > 3*time.Second {
 				// A details page instead of the player: press its Resume button.
 				var pt point
-				if err := p.eval(tab, js("text", svc.ResumeText), &pt); err == nil && pt.Found {
-					_ = p.clickAt(tab, pt.X, pt.Y)
+				if err := p.eval(b, "", js("text", svc.ResumeText), &pt); err == nil && pt.Found {
+					_ = b.Click(pt.X, pt.Y)
 					lastClick = time.Now()
 				}
 			}
 		}
-		if tab.Err() != nil {
+		if !b.Alive() {
 			return st, errors.New("Chrome was closed")
 		}
 		if time.Now().After(deadline) {
@@ -619,8 +459,8 @@ func (p *Player) Command(c Cmd) error {
 		}
 	}
 
-	tab := p.tabCtx()
-	if tab == nil {
+	b := p.live()
+	if b == nil {
 		return errors.New("Nothing is open on the PC")
 	}
 	p.mu.Lock()
@@ -631,9 +471,9 @@ func (p *Player) Command(c Cmd) error {
 		Paused bool `json:"paused"`
 	}
 	video := func(name string, arg float64) bool {
-		vctx, _ := p.videoState(tab)
+		vf, _ := p.videoState(b)
 		r.Ok = false
-		_ = p.eval(vctx, js("cmd", name, arg, svc.Seek), &r)
+		_ = p.eval(b, vf, js("cmd", name, arg, svc.Seek), &r)
 		p.mu.Lock()
 		p.cached = nil
 		p.mu.Unlock()
@@ -647,7 +487,7 @@ func (p *Player) Command(c Cmd) error {
 			p.mu.Unlock()
 			return nil
 		}
-		return p.pressKey(tab, "space")
+		return b.Key("space")
 	case "seekBy":
 		if svc.Seek != "keys" && video("seekBy", c.Arg) {
 			return nil
@@ -659,7 +499,7 @@ func (p *Player) Command(c Cmd) error {
 		}
 		n := int(math.Max(1, math.Round(math.Abs(c.Arg)/10)))
 		for i := 0; i < n && i < 12; i++ {
-			if err := p.pressKey(tab, key); err != nil {
+			if err := b.Key(key); err != nil {
 				return err
 			}
 		}
@@ -679,17 +519,17 @@ func (p *Player) Command(c Cmd) error {
 		video("mute", 0)
 		return nil
 	case "key":
-		return p.pressKey(tab, c.Key)
+		return b.Key(c.Key)
 	case "skip", "next":
 		pat, what := svc.SkipText, "skip"
 		if c.Name == "next" {
 			pat, what = svc.NextText, "play next"
 		}
 		var pt point
-		if err := p.eval(tab, js("text", pat), &pt); err != nil || !pt.Found {
+		if err := p.eval(b, "", js("text", pat), &pt); err != nil || !pt.Found {
 			return fmt.Errorf("Nothing to %s right now", what)
 		}
-		return p.clickAt(tab, pt.X, pt.Y)
+		return b.Click(pt.X, pt.Y)
 	}
 	return fmt.Errorf("unknown command %q", c.Name)
 }
@@ -702,11 +542,11 @@ func (p *Player) stop(displayOff bool) {
 	}
 	svc := p.svc
 	p.mu.Unlock()
-	if tab := p.tabCtx(); tab != nil {
-		vctx, st := p.videoState(tab)
+	if b := p.live(); b != nil {
+		vf, st := p.videoState(b)
 		if st.Has && !st.Paused {
 			var r struct{ Ok bool }
-			_ = p.eval(vctx, js("cmd", "pause", 0, svc.Seek), &r)
+			_ = p.eval(b, vf, js("cmd", "pause", 0, svc.Seek), &r)
 			time.Sleep(1500 * time.Millisecond)
 		}
 	}
@@ -754,12 +594,12 @@ func (p *Player) State() State {
 	cached, fresh := p.cached, time.Since(p.cachedAt) < 600*time.Millisecond
 	p.mu.Unlock()
 
-	tab := p.tabCtx()
-	if tab == nil {
+	b := p.live()
+	if b == nil {
 		return s
 	}
 	if cached == nil || !fresh {
-		_, st := p.videoState(tab)
+		_, st := p.videoState(b)
 		cached = &st
 		p.mu.Lock()
 		p.cached, p.cachedAt = cached, time.Now()
@@ -777,10 +617,10 @@ func (p *Player) watchdog() {
 	for {
 		time.Sleep(5 * time.Second)
 		p.mu.Lock()
-		phase, svc, userPaused, hadTab := p.phase, p.svc, p.userPaused, p.tab != nil
+		phase, svc, userPaused, hadTab := p.phase, p.svc, p.userPaused, p.br != nil
 		p.mu.Unlock()
-		tab := p.tabCtx()
-		if tab == nil {
+		b := p.live()
+		if b == nil {
 			if hadTab && phase != "idle" {
 				p.shutdownBrowser()
 				p.setPhase("idle", "")
@@ -790,11 +630,11 @@ func (p *Player) watchdog() {
 		if phase != "playing" || userPaused || svc.StillWatchingText == "" {
 			continue
 		}
-		if _, st := p.videoState(tab); st.Has && st.Paused && !st.Ended {
+		if _, st := p.videoState(b); st.Has && st.Paused && !st.Ended {
 			var pt point
-			if err := p.eval(tab, js("text", svc.StillWatchingText), &pt); err == nil && pt.Found {
+			if err := p.eval(b, "", js("text", svc.StillWatchingText), &pt); err == nil && pt.Found {
 				log.Printf("dismissing still-watching prompt")
-				_ = p.clickAt(tab, pt.X, pt.Y)
+				_ = b.Click(pt.X, pt.Y)
 			}
 		}
 	}

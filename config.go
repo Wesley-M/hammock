@@ -15,8 +15,9 @@ type Config struct {
 	SettleSeconds float64           `json:"settleSeconds"`
 	ChromePath    string            `json:"chromePath,omitempty"`
 	Kiosk         bool              `json:"kiosk"`
-	ProfileName   string            `json:"profile,omitempty"`  // picked on any "Who's watching?" screen (loose match)
-	Profiles      map[string]string `json:"profiles,omitempty"` // service id -> a different name for that service
+	OwnWindow     bool              `json:"ownWindow,omitempty"` // a separate, signed-out Chrome instead of the everyday one
+	ProfileName   string            `json:"profile,omitempty"`   // picked on any "Who's watching?" screen (loose match)
+	Profiles      map[string]string `json:"profiles,omitempty"`  // service id -> a different name for that service
 
 	Headless   bool   `json:"-"`
 	DataDir    string `json:"-"`
