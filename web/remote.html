@@ -608,6 +608,7 @@ async function viewLoop() {
       if (r.ok) {
         const url = URL.createObjectURL(await r.blob()), old = viewImg.src;
         await new Promise((done) => { viewImg.onload = viewImg.onerror = done; viewImg.src = url; });
+        if (viewImg.naturalWidth) { picW = viewImg.naturalWidth; picH = viewImg.naturalHeight; }
         if (old.startsWith('blob:')) URL.revokeObjectURL(old);
         await sleep(90);
       } else await sleep(700);
@@ -615,9 +616,13 @@ async function viewLoop() {
   }
   viewBusy = false;
 }
+let picW = 0, picH = 0;
 // Where on the page (0..1) a touch on the picture lands.
 const viewPoint = (e) => {
-  const box = viewImg.getBoundingClientRect(), nw = viewImg.naturalWidth, nh = viewImg.naturalHeight;
+  // While the next picture is loading the image has no size for a moment;
+  // the last known one is used so that no touch is ever dropped.
+  if (viewImg.naturalWidth) { picW = viewImg.naturalWidth; picH = viewImg.naturalHeight; }
+  const box = viewImg.getBoundingClientRect(), nw = picW, nh = picH;
   if (!nw || !nh) return null;
   const scale = Math.min(box.width / nw, box.height / nh), w = nw * scale, h = nh * scale;
   const x = (e.clientX - box.left - (box.width - w) / 2) / w, y = (e.clientY - box.top - (box.height - h) / 2) / h;

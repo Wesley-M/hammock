@@ -37,6 +37,15 @@ func TestScreenScrollGlides(t *testing.T) {
 	tab := win.tabCtx()
 	time.Sleep(1500 * time.Millisecond)
 	var r struct{ X, Y, W, H float64 }
+	// the picture of the PC has to be there before a touch can be placed on it
+	for i := 0; i < 40; i++ {
+		var ready bool
+		_ = browser.eval(b, "", `document.getElementById('viewImg').naturalWidth > 0`, &ready)
+		if ready {
+			break
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
 	if err := browser.eval(b, "", `(() => { const b = document.getElementById('view').getBoundingClientRect(); return {X: b.left, Y: b.top, W: b.width, H: b.height}; })()`, &r); err != nil || r.H < 100 {
 		t.Fatalf("the Screen view should be showing for a web page: %v %+v", err, r)
 	}
