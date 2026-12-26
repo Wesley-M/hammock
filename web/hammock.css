@@ -25,7 +25,7 @@
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { height: 100%; }
+html, body { height: 100%; overscroll-behavior: none; }
 body {
   margin: 0; background: var(--black); color: var(--text);
   font: 400 17px/1.4 var(--font); -webkit-font-smoothing: antialiased;
@@ -136,9 +136,12 @@ input[type="range"].scrub { --p: 0%; appearance: none; -webkit-appearance: none;
 /* the More sheet */
 .sheet { position: fixed; inset: 0; z-index: 5; display: flex; align-items: flex-end; justify-content: center; background: rgba(0, 0, 0, 0.6); opacity: 0; pointer-events: none; transition: opacity 220ms ease; }
 .sheet.open { opacity: 1; pointer-events: auto; }
-.sheet .panel { width: 100%; max-width: 480px; max-height: 88dvh; overflow-y: auto; background: var(--pad); border-radius: 30px 30px 0 0; padding: 10px 16px calc(20px + env(safe-area-inset-bottom)); display: grid; gap: 12px; transform: translateY(24px); transition: transform 240ms ease; }
+.sheet { touch-action: none; }
+.sheet .panel { overscroll-behavior: contain; touch-action: pan-y; width: 100%; max-width: 480px; max-height: 88dvh; overflow-y: auto; background: var(--pad); border-radius: 30px 30px 0 0; padding: 10px 16px calc(20px + env(safe-area-inset-bottom)); display: grid; gap: 12px; transform: translateY(24px); transition: transform 240ms ease; }
 .sheet.open .panel { transform: none; }
 .sheet .grab { width: 44px; height: 5px; border-radius: 3px; background: var(--key-on); margin: 4px auto 6px; }
+.sheet .panel.drag { transition: none; }
+#more { touch-action: none; }
 .sheet h2 { font-size: 16px; font-weight: 500; color: var(--soft); padding: 8px 4px 0; }
 .chips { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
 .chips .key { min-height: 54px; padding: 0; border-radius: 18px; font-variant-numeric: tabular-nums; }
