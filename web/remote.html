@@ -44,6 +44,7 @@
     <div class="pick hide" id="tabsBox">
       <label>Or take over a tab that's open on the PC</label>
       <div class="rows" id="tabRows"></div>
+      <p class="fine hide" id="tabsWhy"></p>
     </div>
   </section>
 
@@ -621,10 +622,10 @@ $('backKey').onclick = () => { buzz(); choosing = false; render(); };
 let tabsAt = 0, tabsSeen = '';
 async function loadTabs() {
   if (Date.now() - tabsAt < 4000) return; tabsAt = Date.now();
-  let list = [];
+  let list = [], why = '';
   if (DEMO) list = [{ id: 1, title: 'Lo-fi beats to relax to', url: 'https://www.youtube.com/watch?v=x', audible: true }, { id: 2, title: 'Hammock - Wikipedia', url: 'https://en.wikipedia.org/wiki/Hammock' }];
-  else if (st && st.paired !== false) { try { const res = await fetch('/api/tabs', { cache: 'no-store' }); if (res.ok) list = await res.json(); } catch (e) {} }
-  const seen = JSON.stringify(list);
+  else if (st && st.paired !== false) { try { const res = await fetch('/api/tabs', { cache: 'no-store' }); if (res.ok) list = await res.json(); else why = (await res.json()).error || ''; } catch (e) {} }
+  const seen = JSON.stringify([list, why]);
   if (seen === tabsSeen) return; tabsSeen = seen;
   const box = $('tabRows'); box.textContent = '';
   for (const t of list.slice(0, 12)) {
@@ -646,7 +647,8 @@ async function loadTabs() {
     };
     box.appendChild(b);
   }
-  show($('tabsBox'), list.length > 0);
+  $('tabsWhy').textContent = why; show($('tabsWhy'), !!why);
+  show($('tabsBox'), list.length > 0 || !!why);
 }
 
 // ---- keys ----

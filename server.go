@@ -244,7 +244,7 @@ func (s *Server) tabs(w http.ResponseWriter, r *http.Request) {
 	}
 	list, err := s.tabsFn()
 	if err != nil && strings.Contains(err.Error(), "unknown op") {
-		err = errors.New("The Hammock extension on the PC is an older copy. Restart Chrome there once.")
+		err = errors.New("Chrome on the PC has an older Hammock extension. On the PC, open chrome://extensions and press the round arrow on Hammock.")
 	}
 	if err != nil {
 		fail(w, 503, err.Error())
