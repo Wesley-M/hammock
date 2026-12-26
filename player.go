@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"regexp"
+	"strings"
 	"sync"
 	"time"
 )
@@ -333,6 +335,21 @@ func (p *Player) runStep(ctx context.Context, b Browser, svc Service, st Step) e
 				}
 				return fmt.Errorf("Couldn't find “Continue Watching” on %s. Check the PC is signed in and the right profile is picked.", svc.Name)
 			}
+		}
+		if st.Open != "" {
+			// The tile only names the title; build the address that plays it.
+			re, err := regexp.Compile("(?i)" + st.Link)
+			if err != nil {
+				return fmt.Errorf("%s: bad link pattern: %v", svc.Name, err)
+			}
+			m := re.FindStringSubmatch(pt.Href)
+			if len(m) < 2 {
+				return fmt.Errorf("%s: couldn't read the title from its tile", svc.Name)
+			}
+			if err := b.Navigate(strings.ReplaceAll(st.Open, "$1", m[1])); err != nil && b.Alive() {
+				log.Printf("navigate title: %v (continuing)", err)
+			}
+			return nil
 		}
 		if st.Nav && pt.Href != "" {
 			if err := b.Navigate(pt.Href); err != nil && b.Alive() {

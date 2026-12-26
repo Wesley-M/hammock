@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "services": [
     {
       "id": "netflix",
@@ -20,9 +20,9 @@
         {
           "op": "rail",
           "text": "continue watching|continuar assistindo|continuar a ver|seguir viendo",
-          "link": "/watch/",
-          "nav": true,
-          "timeout": 25
+          "link": "(?:jbv=|/watch/)(\\d+)",
+          "timeout": 25,
+          "open": "https://www.netflix.com/watch/$1"
         }
       ],
       "resumeText": "^(resume|retomar|continuar|play|assistir)\\b",

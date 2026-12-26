@@ -245,7 +245,7 @@ func (s *Server) extShow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	go func() { _ = cmd.Wait() }()
-	openURL(s.extDir)
+	revealFolder(s.extDir)
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 

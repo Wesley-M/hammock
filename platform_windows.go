@@ -100,6 +100,11 @@ func openURL(url string) {
 	_ = cmd.Start()
 }
 
+// revealFolder shows a folder as an item in its parent, so it can be dragged.
+func revealFolder(path string) {
+	_ = exec.Command("explorer", "/select,"+path).Start()
+}
+
 const runKey = `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
 
 // platInstall registers the agent to start at login, opens the firewall and

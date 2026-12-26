@@ -23,10 +23,11 @@ var embeddedRules []byte
 const rulesURL = "https://raw.githubusercontent.com/Wesley-M/hammock/main/services.json"
 
 type Step struct {
-	Op       string  `json:"op"`                 // profile | rail | click | clickText | goto | sleep | key
-	Text     string  `json:"text,omitempty"`     // regex (rail heading, clickText label)
-	Link     string  `json:"link,omitempty"`     // regex the tile's href must match (rail)
-	Nav      bool    `json:"nav,omitempty"`      // rail: navigate to the tile's href instead of clicking it
+	Op       string  `json:"op"`             // profile | rail | click | clickText | goto | sleep | key
+	Text     string  `json:"text,omitempty"` // regex (rail heading, clickText label)
+	Link     string  `json:"link,omitempty"` // regex the tile's href must match (rail)
+	Nav      bool    `json:"nav,omitempty"`
+	Open     string  `json:"open,omitempty"`     // rail: address to load instead, with $1 from the link pattern's first group      // rail: navigate to the tile's href instead of clicking it
 	Selector string  `json:"selector,omitempty"` // css (click)
 	URL      string  `json:"url,omitempty"`      // goto
 	Key      string  `json:"key,omitempty"`      // key

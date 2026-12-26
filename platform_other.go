@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 )
 
@@ -48,6 +49,15 @@ func openURL(url string) {
 		name = "open"
 	}
 	_ = exec.Command(name, url).Start()
+}
+
+// revealFolder shows a folder as an item in its parent, so it can be dragged.
+func revealFolder(path string) {
+	if runtime.GOOS == "darwin" {
+		_ = exec.Command("open", "-R", path).Start()
+		return
+	}
+	_ = exec.Command("xdg-open", filepath.Dir(path)).Start()
 }
 
 func platInstall(exe string, port int) []string {
