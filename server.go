@@ -28,6 +28,8 @@ type Server struct {
 	// ext is the link to the Hammock extension in the PC's Chrome; nil in tests.
 	ext    *ExtHub
 	extDir string
+	// secure is the https side, when a certificate is available.
+	secure *secureSite
 	// openFn opens any web page and shotFn pictures it; nil in tests.
 	openFn func(typed string) error
 	shotFn func() ([]byte, error)
@@ -57,13 +59,42 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/open", s.open)
 	mux.HandleFunc("GET /api/view", s.view)
 	mux.HandleFunc("GET /manifest.json", s.appManifest)
+	mux.HandleFunc("GET /sw.js", s.worker)
 	mux.HandleFunc("POST /api/launch", s.launch)
 	mux.HandleFunc("POST /api/cmd", s.cmd)
 	mux.HandleFunc("POST /api/config", s.saveConfig)
 	return mux
 }
 
-func (s *Server) baseURL() string { return fmt.Sprintf("http://%s:%d", lanIP(), s.cfg.Port) }
+// baseURL is the address the phone should use: https when it works (the
+// phone can then install Hammock with one tap), http otherwise.
+func (s *Server) baseURL() string {
+	if h := s.secure.host(); h != "" {
+		return fmt.Sprintf("https://%s:%d", h, s.cfg.Port)
+	}
+	return fmt.Sprintf("http://%s:%d", lanIP(), s.cfg.Port)
+}
+
+// upgrade moves a phone that arrived over http to https, keeping it paired.
+func (s *Server) upgrade(w http.ResponseWriter, r *http.Request) bool {
+	if r.TLS != nil || isLocal(r) {
+		return false
+	}
+	h := s.secure.host()
+	if h == "" {
+		return false
+	}
+	q := r.URL.Query()
+	if s.paired(r) {
+		q.Set("k", s.cfg.Key)
+	}
+	to := fmt.Sprintf("https://%s:%d%s", h, s.cfg.Port, r.URL.Path)
+	if enc := q.Encode(); enc != "" {
+		to += "?" + enc
+	}
+	http.Redirect(w, r, to, http.StatusFound)
+	return true
+}
 
 // appLink opens the service's Android app from the remote page.
 func appLink(svc Service) string {
@@ -118,7 +149,7 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) bool {
 // The app: one page that is the remote for whatever the PC is showing, and
 // the place to start something when it is showing nothing.
 func (s *Server) app(w http.ResponseWriter, r *http.Request, start string) {
-	if s.pair(w, r) {
+	if s.upgrade(w, r) || s.pair(w, r) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -143,8 +174,18 @@ func (s *Server) appManifest(w http.ResponseWriter, r *http.Request) {
 		"name": "Hammock", "short_name": "Hammock",
 		"start_url": "/", "scope": "/", "display": "standalone",
 		"background_color": "#080706", "theme_color": "#080706",
-		"icons": []map[string]string{{"src": "/static/icons/hammock.png", "sizes": "512x512", "type": "image/png"}},
+		"icons": []map[string]string{
+			{"src": "/static/icons/hammock-192.png", "sizes": "192x192", "type": "image/png"},
+			{"src": "/static/icons/hammock.png", "sizes": "512x512", "type": "image/png"},
+		},
 	})
+}
+
+// A page needs a service worker to count as an app; this one does nothing.
+func (s *Server) worker(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/javascript")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write([]byte("self.addEventListener('install', () => self.skipWaiting());\nself.addEventListener('fetch', () => {});\n"))
 }
 
 // open shows any web page on the PC.
@@ -214,7 +255,7 @@ func isLocal(r *http.Request) bool {
 }
 
 func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
-	if s.pair(w, r) {
+	if s.upgrade(w, r) || s.pair(w, r) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -387,6 +428,12 @@ func (s *Server) checks(fix bool) []Check {
 	if s.ext == nil || s.cfg.OwnWindow || s.cfg.Headless {
 		return out
 	}
+	h := Check{Name: "One-tap install on the phone", OK: true, Detail: "ready (the phone's address uses https)"}
+	if s.secure.host() == "" {
+		h.OK, h.Detail = false, "not available right now, so the phone uses http and Chrome's menu to add the icon"
+		h.Fix = "Needs internet on the PC for the free local-ip.sh certificate, and a router that lets that name resolve"
+	}
+	out = append(out, h)
 	c := Check{Name: "Hammock extension in Chrome", Fix: "Add it from step 1 on this page, and keep Chrome open on the PC"}
 	if s.ext.Connected() {
 		c.OK, c.Detail = true, "connected"

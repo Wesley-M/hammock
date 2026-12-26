@@ -76,8 +76,15 @@ func runAgent(args []string) {
 		log.Printf("couldn't write the Chrome extension: %v", err)
 	}
 	srv := &Server{cfg: cfg, rules: rules, ctl: player, screenFn: player.Screen, openFn: player.OpenWeb, shotFn: player.Shot, ext: player.hub, extDir: extDir}
+	plain, secure := net.Listener(ln), net.Listener(nil)
+	if !cfg.NoHTTPS && !cfg.Headless {
+		srv.secure = &secureSite{dir: filepath.Join(cfg.DataDir, "https")}
+		go srv.secure.keepFresh()
+		plain, secure = splitListener(ln, srv.secure)
+		go func() { _ = http.Serve(secure, srv.Handler()) }()
+	}
 	log.Printf("hammock %s listening — phone setup page: http://%s:%d/setup", version, lanIP(), cfg.Port)
-	log.Fatal(http.Serve(ln, srv.Handler()))
+	log.Fatal(http.Serve(plain, srv.Handler()))
 }
 
 func logToFile(dir string) {

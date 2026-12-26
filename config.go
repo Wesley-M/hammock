@@ -18,6 +18,7 @@ type Config struct {
 	ChromePath    string            `json:"chromePath,omitempty"`
 	Kiosk         bool              `json:"kiosk"`
 	Key           string            `json:"key,omitempty"`       // phones that scanned the PC's code know it
+	NoHTTPS       bool              `json:"noHttps,omitempty"`   // never fetch the public home-network certificate
 	OwnWindow     bool              `json:"ownWindow,omitempty"` // a separate, signed-out Chrome instead of the everyday one
 	ProfileName   string            `json:"profile,omitempty"`   // picked on any "Who's watching?" screen (loose match)
 	Profiles      map[string]string `json:"profiles,omitempty"`  // service id -> a different name for that service

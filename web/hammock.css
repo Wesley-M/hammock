@@ -82,6 +82,7 @@ body.rest .pad .zone { opacity: 0.45; }
 .pin { background: var(--key); border-radius: 22px; padding: 16px 18px; }
 .pin h2 { font-size: 18px; font-weight: 700; }
 .pin p { color: var(--soft); font-size: 16px; margin-top: 4px; }
+.pin .key { margin-top: 12px; width: 100%; }
 
 /* The pad: tap left, middle or right; slide sideways to scrub; slide up or
    down for volume. Big enough to use without looking. */

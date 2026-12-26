@@ -25,8 +25,9 @@
   </header>
 
   <section class="pin hide" id="pin">
-    <h2>Add Hammock to your Home screen</h2>
-    <p>Open Chrome's ⋮ menu and choose Add to Home screen.</p>
+    <h2>Keep Hammock on your Home screen</h2>
+    <p id="pinText">Open Chrome's ⋮ menu and choose Add to Home screen.</p>
+    <button class="key go hide" id="pinGo">Add to Home screen</button>
   </section>
 
   <!-- nothing on the PC: choose what to start -->
@@ -321,6 +322,17 @@ async function poll() {
   return st;
 }
 
+// ---- one-tap install (Chrome offers it on the https address) ----
+const installed = matchMedia('(display-mode: standalone)').matches;
+let installEvent = null;
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault(); installEvent = e;
+  show($('pinText'), false); show($('pinGo'), true); show($('pin'), !installed);
+});
+$('pinGo').onclick = async () => { if (!installEvent) return; installEvent.prompt(); await installEvent.userChoice.catch(() => {}); installEvent = null; show($('pin'), false); };
+addEventListener('appinstalled', () => show($('pin'), false));
+
 // ---- start screen and service list ----
 for (const s of ALL) {
   const row = document.createElement('button'); row.className = 'row';
@@ -432,6 +444,34 @@ pad.addEventListener('pointerup', (e) => {
 });
 pad.addEventListener('pointercancel', endGesture);
 
+// Scrolling with weight: it follows the finger, and when the finger lets go
+// it keeps gliding and slows down, like a phone's own scrolling.
+function scroller(sendFn) {
+  let owed = 0, busy = false, vel = 0, lastAt = 0, raf = 0;
+  const pump = async () => {
+    if (busy) return; busy = true;
+    while (Math.abs(owed) >= 1) { const d = owed; owed = 0; await sendFn(d); }
+    busy = false;
+  };
+  const glide = (prev) => {
+    raf = requestAnimationFrame((now) => {
+      const dt = Math.min(40, now - prev);
+      vel *= Math.pow(0.996, dt);              // friction
+      if (Math.abs(vel) < 0.04) { vel = 0; return; }
+      owed += vel * dt; pump(); glide(now);
+    });
+  };
+  return {
+    touch() { cancelAnimationFrame(raf); vel = 0; lastAt = performance.now(); },
+    add(d) {
+      const now = performance.now(), dt = Math.max(1, now - lastAt); lastAt = now;
+      vel = vel * 0.7 + (d / dt) * 0.3;         // px per ms, smoothed
+      owed += d; pump();
+    },
+    release() { if (performance.now() - lastAt > 90) vel = 0; if (Math.abs(vel) > 0.25) glide(performance.now()); else vel = 0; },
+  };
+}
+
 // ---- the PC's screen: a live picture you tap and slide on ----
 const view = $('view'), viewImg = $('viewImg');
 function setMode(m) { viewOn = m === 'screen'; mouseOn = m === 'mouse'; if (viewOn) localStorage.setItem('views', +(localStorage.getItem('views') || 0) + 1); render(); }
@@ -443,18 +483,16 @@ $('segMouse').onclick = () => { buzz(); setMode('mouse'); };
 // ---- mouse: slide to move the pointer on the PC, tap to click ----
 {
   const track = $('track'), fingers = new Map();
-  let owed = { x: 0, y: 0, w: 0 }, busy = false, moved = 0, downAt = 0, two = false;
+  let owed = { x: 0, y: 0 }, busy = false, moved = 0, downAt = 0, two = false;
+  const wheel = scroller((d) => send('wheel', d));
   const pump = async () => {
     if (busy) return; busy = true;
-    while (Math.abs(owed.x) >= 0.5 || Math.abs(owed.y) >= 0.5 || Math.abs(owed.w) >= 1) {
-      if (Math.abs(owed.w) >= 1) { const w = owed.w; owed.w = 0; await send('wheel', w); }
-      else { const x = owed.x, y = owed.y; owed.x = owed.y = 0; await send('move', 0, '', { x, y }); }
-    }
+    while (Math.abs(owed.x) >= 0.5 || Math.abs(owed.y) >= 0.5) { const x = owed.x, y = owed.y; owed.x = owed.y = 0; await send('move', 0, '', { x, y }); }
     busy = false;
   };
   track.addEventListener('pointerdown', (e) => {
     try { track.setPointerCapture(e.pointerId); } catch (err) {}
-    if (!fingers.size) { moved = 0; downAt = Date.now(); two = false; }
+    if (!fingers.size) { moved = 0; downAt = Date.now(); two = false; wheel.touch(); }
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (fingers.size > 1) two = true;
   });
@@ -462,12 +500,15 @@ $('segMouse').onclick = () => { buzz(); setMode('mouse'); };
     const f = fingers.get(e.pointerId); if (!f) return;
     const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY;
     moved += Math.abs(dx) + Math.abs(dy);
-    if (fingers.size > 1) owed.w -= dy * 2.2 / fingers.size;
-    else { const fast = 1.6 + Math.min(2.4, Math.hypot(dx, dy) / 9); owed.x += dx * fast; owed.y += dy * fast; } // quicker slides travel further
+    if (fingers.size > 1) { wheel.add(-dy * 2.4 / fingers.size); return; }
+    { const fast = 1.6 + Math.min(2.4, Math.hypot(dx, dy) / 9); owed.x += dx * fast; owed.y += dy * fast; } // quicker slides travel further
     pump();
   });
   const up = (e) => {
-    if (!fingers.delete(e.pointerId) || fingers.size) return;
+    const had = fingers.size;
+    if (!fingers.delete(e.pointerId)) return;
+    if (had === 2) wheel.release();
+    if (fingers.size) return;
     if (!two && moved < 8 && Date.now() - downAt < 350) { buzz(); track.classList.add('hit'); setTimeout(() => track.classList.remove('hit'), 160); send('click'); }
   };
   track.addEventListener('pointerup', up); track.addEventListener('pointercancel', (e) => { fingers.delete(e.pointerId); });
@@ -497,18 +538,19 @@ const viewPoint = (e) => {
   const x = (e.clientX - box.left - (box.width - w) / 2) / w, y = (e.clientY - box.top - (box.height - h) / 2) / h;
   return x < 0 || x > 1 || y < 0 || y > 1 ? null : { x, y, k: nh / h };
 };
-let vg = null, scrollBusy = false;
-view.addEventListener('pointerdown', (e) => { try { view.setPointerCapture(e.pointerId); } catch (err) {} vg = { y: e.clientY, last: e.clientY, at: viewPoint(e), moved: false, owed: 0 }; });
+let vg = null, viewAt = { x: 0.5, y: 0.5 };
+const viewScroll = scroller((d) => send('scroll', d, '', viewAt));
+view.addEventListener('pointerdown', (e) => { try { view.setPointerCapture(e.pointerId); } catch (err) {} viewScroll.touch(); vg = { y: e.clientY, last: e.clientY, at: viewPoint(e), moved: false }; if (vg.at) viewAt = { x: vg.at.x, y: vg.at.y }; });
 view.addEventListener('pointermove', (e) => {
   if (!vg || !vg.at) return;
   if (!vg.moved && Math.abs(e.clientY - vg.y) < 10) return;
   vg.moved = true;
-  vg.owed += (vg.last - e.clientY) * vg.at.k * 1.6; vg.last = e.clientY;
-  if (scrollBusy) return; scrollBusy = true;
-  (async () => { while (vg && Math.abs(vg.owed) >= 1) { const dy = vg.owed; vg.owed = 0; await send('scroll', dy, '', { x: vg.at.x, y: vg.at.y }); } scrollBusy = false; })();
+  // the page moves exactly as far as the finger does on the picture
+  viewScroll.add((vg.last - e.clientY) * vg.at.k); vg.last = e.clientY;
 });
 view.addEventListener('pointerup', (e) => {
   const was = vg; vg = null;
+  if (was && was.moved) viewScroll.release();
   if (!was || was.moved || !was.at) return;
   buzz();
   const box = view.getBoundingClientRect(), dot = $('viewDot');
@@ -602,8 +644,8 @@ wake();
   if (s && s.service === 'web' && s.phase === 'ready') setView(true);
   if (Q.has('sheet')) openSheet(true);
   if (Q.has('screen')) setView(true);
-  if (fromSetup) show($('pin'), true);
-  else if (START && !DEMO && !Q.has('view') && s) {
+  if (!installed && !DEMO && (fromSetup || +(localStorage.getItem('opens') || 0) <= 3)) show($('pin'), true);
+  if (START && !fromSetup && !DEMO && !Q.has('view') && s) {
     const mine = s.service === START;
     const busy = mine && ORDER.includes(s.phase);
     const playing = mine && (s.phase === 'ready' || (s.phase === 'playing' && s.video && !s.video.paused));
