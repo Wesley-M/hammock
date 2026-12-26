@@ -42,7 +42,7 @@
       <p class="fine hide" id="webLocked"></p>
     </form>
     <div class="pick hide" id="tabsBox">
-      <label>Or take over a tab that's open on the PC</label>
+      <label>Or pick a tab that's open on the PC</label>
       <div class="rows" id="tabRows"></div>
       <p class="fine hide" id="tabsWhy"></p>
     </div>
@@ -195,7 +195,8 @@ const cmd = (name, arg, key) => send(name, arg, key).then((ok) => { if (ok) setT
 // Starting something shows "opening" at once instead of waiting for the PC.
 let pending = null;
 let choosing = false;                  // picking something else while the PC keeps playing
-const starting = (svc) => { choosing = false; pending = { svc, until: Date.now() + 2500 }; setView(svc.id === 'web'); render(); };
+let autoPad = false;                   // a web page was just opened: go to the pad if it turns out to play a video
+const starting = (svc) => { choosing = false; autoPad = svc.id === 'web'; pending = { svc, until: Date.now() + 2500 }; setView(svc.id === 'web'); render(); };
 const launch = (id) => { const svc = byId(id); if (!svc) return; buzz(); sessionStorage.setItem('launched', id); starting(svc); return post('/api/launch', { service: id }).then(poll); };
 const openWeb = async (typed) => {
   typed = (typed || '').trim(); if (!typed) return;
@@ -236,6 +237,8 @@ function showOver(big, small, level, ms) {
   if (ms) overT = setTimeout(() => pad.classList.remove('live'), ms);
 }
 
+const acc = { zl: 0, zr: 0 };
+let keysPad = false;
 function render() {
   let phase = st ? st.phase : 'idle';
   S = st && st.service ? byId(st.service) || { id: st.service, name: st.serviceName } : null;
@@ -249,6 +252,7 @@ function render() {
   const real = phase;
   if (choosing && !pending) phase = 'idle';
   v = S && !pending && st.video && st.video.has ? st.video : null;
+  if (autoPad && v && !v.paused && v.d > 90 && viewOn) { autoPad = false; viewOn = false; }
   show($('link'), !reached);
   $('headIcon').src = '/static/icons/' + (S && S.id !== 'web' ? S.id : 'hammock') + '.png';
   $('headName').textContent = S ? S.name : 'Hammock';
@@ -279,10 +283,13 @@ function render() {
   let title = '', text = '', go = '';
   if (busy) { [title, text] = busyText(S, phase); text = (st && !pending && st.message) || text; }
   else if (err) { title = 'That didn’t work'; text = st.message; go = 'Try again'; }
-  else if (phase === 'ready' && !v) {
-    title = S.id === 'web' ? 'The page is open' : 'Ready';
-    text = S.id === 'web' ? 'Switch to Screen to tap, scroll and type on it.' : st.message;
-  }
+  else if (phase === 'ready' && !v && S.id !== 'web') { title = 'Ready'; text = st.message; }
+  // A page where Hammock sees no player: the pad presses the keys players listen to.
+  keysPad = live && !v && S.id === 'web';
+  $('zlText').textContent = keysPad ? '← key' : acc.zl ? $('zlText').textContent : '10 sec';
+  $('zrText').textContent = keysPad ? '→ key' : acc.zr ? $('zrText').textContent : '10 sec';
+  $('tip').textContent = keysPad ? 'Tap for space, slide sideways for the arrow keys, up or down for volume' : 'Slide sideways to scrub, up or down for volume';
+  if (keysPad) { show($('icoPlay'), true); show($('icoPause'), true); }
   const saying = !!title;
   canRetry = !!go;
   show($('say'), saying);
@@ -294,7 +301,7 @@ function render() {
     show($('dots'), busy);
     if (busy) { const i = ORDER.indexOf(phase); [...$('dots').children].forEach((d, n) => d.className = n < i ? 'done' : n === i ? 'cur' : ''); }
   }
-  show($('tip'), !saying && +(localStorage.getItem('opens') || 0) <= 6);
+  show($('tip'), !saying && (keysPad || +(localStorage.getItem('opens') || 0) <= 6));
   show($('viewSay'), viewOn && !paired);
   $('viewText').textContent = 'To see and tap the PC’s screen, scan the code on the PC’s setup page with this phone once.';
   show($('viewTip'), viewOn && paired && +(localStorage.getItem('views') || 0) <= 4);
@@ -407,7 +414,7 @@ const toggleMute = () => {
 };
 
 // Taps on the sides add up while you keep tapping: 10, 20, 30 seconds.
-const acc = { zl: 0, zr: 0 }, accT = {};
+const accT = {};
 const tapSeek = (id, dir) => {
   acc[id] += 10; $(id + 'Text').textContent = (dir < 0 ? '−' : '+') + acc[id] + ' sec';
   clearTimeout(accT[id]); accT[id] = setTimeout(() => { acc[id] = 0; $(id + 'Text').textContent = '10 sec'; }, 900);
@@ -419,7 +426,7 @@ pad.addEventListener('pointerdown', (e) => {
   g = { x: e.clientX, y: e.clientY, mode: '', t0: nowT(), v0: vol, delta: 0, steps: 0 };
 });
 pad.addEventListener('pointermove', (e) => {
-  if (!g || !live || !v) return;
+  if (!g || !live || (!v && !keysPad)) return;
   const dx = e.clientX - g.x, dy = e.clientY - g.y;
   if (!g.mode) {
     if (Math.abs(dx) > 18 && Math.abs(dx) > Math.abs(dy) * 1.2) g.mode = 'scrub';
@@ -427,7 +434,12 @@ pad.addEventListener('pointermove', (e) => {
     else return;
     buzz();
   }
-  if (g.mode === 'scrub') {
+  if (g.mode === 'scrub' && keysPad) {
+    // each stretch of the slide is one press of an arrow key
+    g.presses = clamp(Math.trunc(dx / 56), -12, 12);
+    const n = Math.abs(g.presses);
+    showOver(n ? (g.presses < 0 ? '← ' : '→ ') + n : '0', n ? 'Let go to press the arrow key ' + (n > 1 ? n + ' times' : 'once') : 'Slide further', null);
+  } else if (g.mode === 'scrub') {
     g.delta = Math.round(dx / pad.clientWidth * SPAN);
     const sign = g.delta < 0 ? '−' : '+';
     if (clock && clock.d) {
@@ -447,6 +459,12 @@ pad.addEventListener('pointermove', (e) => {
 pad.addEventListener('pointerup', (e) => {
   if (!g) return;
   const was = g; g = null;
+  if (was.mode === 'scrub' && keysPad) {
+    pad.classList.remove('live');
+    const n = Math.abs(was.presses || 0); if (n) buzz();
+    (async () => { for (let i = 0; i < n; i++) await send('key', 0, was.presses < 0 ? 'left' : 'right'); })();
+    return;
+  }
   if (was.mode === 'scrub') {
     pad.classList.remove('live');
     if (was.delta) { buzz(); if (clock && clock.d) { jump(was.target); cmd('seekTo', was.target); } else cmd('seekBy', was.delta); }
@@ -454,9 +472,10 @@ pad.addEventListener('pointerup', (e) => {
   }
   if (was.mode === 'vol') { clearTimeout(overT); overT = setTimeout(() => pad.classList.remove('live'), 500); return; }
   if (!live) { if (canRetry && S) { S.id === 'web' ? setView(true) : launch(S.id); } return; }
-  if (!v) return;
+  if (!v && !keysPad) return;
   buzz();
   const r = pad.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width;
+  if (keysPad) { const z = fx < 0.32 ? 'zl' : fx > 0.68 ? 'zr' : 'zm'; flash(z); send('key', 0, z === 'zl' ? 'left' : z === 'zr' ? 'right' : 'space'); return; }
   if (fx < 0.32) tapSeek('zl', -1);
   else if (fx > 0.68) tapSeek('zr', 1);
   else {
@@ -523,9 +542,9 @@ function scroller(sendFn) {
 const view = $('view'), viewImg = $('viewImg');
 function setMode(m) { viewOn = m === 'screen'; mouseOn = m === 'mouse'; if (viewOn) localStorage.setItem('views', +(localStorage.getItem('views') || 0) + 1); render(); }
 function setView(on) { setMode(on ? 'screen' : 'pad'); }
-$('segPad').onclick = () => { buzz(); setMode('pad'); };
-$('segView').onclick = () => { buzz(); setMode('screen'); };
-$('segMouse').onclick = () => { buzz(); setMode('mouse'); };
+$('segPad').onclick = () => { buzz(); autoPad = false; setMode('pad'); };
+$('segView').onclick = () => { buzz(); autoPad = false; setMode('screen'); };
+$('segMouse').onclick = () => { buzz(); autoPad = false; setMode('mouse'); };
 
 // ---- mouse: slide to move the pointer on the PC, tap to click ----
 {
@@ -616,6 +635,7 @@ $('typeBar').onsubmit = async (e) => {
 };
 $('typeDel').onclick = () => send('key', 0, 'backspace');
 $('goKey').onclick = $('sheetWeb').onclick = () => { buzz(); openSheet(false); choosing = true; tabsAt = 0; render(); };
+$('headIcon').onclick = () => { if (!S || choosing) return; buzz(); choosing = true; tabsAt = 0; render(); };
 $('backKey').onclick = () => { buzz(); choosing = false; render(); };
 
 // ---- tabs already open in the PC's Chrome ----
@@ -623,8 +643,9 @@ let tabsAt = 0, tabsSeen = '';
 async function loadTabs() {
   if (Date.now() - tabsAt < 4000) return; tabsAt = Date.now();
   let list = [], why = '';
-  if (DEMO) list = [{ id: 1, title: 'Lo-fi beats to relax to', url: 'https://www.youtube.com/watch?v=x', audible: true }, { id: 2, title: 'Hammock - Wikipedia', url: 'https://en.wikipedia.org/wiki/Hammock' }];
+  if (DEMO) list = [{ id: 3, title: 'Netflix', url: 'https://www.netflix.com/watch/1', current: DEMO !== 'idle' }, { id: 1, title: 'Lo-fi beats to relax to', url: 'https://www.youtube.com/watch?v=x', audible: true }, { id: 2, title: 'Hammock - Wikipedia', url: 'https://en.wikipedia.org/wiki/Hammock' }];
   else if (st && st.paired !== false) { try { const res = await fetch('/api/tabs', { cache: 'no-store' }); if (res.ok) list = await res.json(); else why = (await res.json()).error || ''; } catch (e) {} }
+  list.sort((a, b) => (b.current ? 1 : 0) - (a.current ? 1 : 0));
   const seen = JSON.stringify([list, why]);
   if (seen === tabsSeen) return; tabsSeen = seen;
   const box = $('tabRows'); box.textContent = '';
@@ -634,7 +655,7 @@ async function loadTabs() {
     const mark = document.createElement('i'); mark.textContent = (host[0] || '?').toUpperCase();
     if (t.icon) { const img = document.createElement('img'); img.alt = ''; img.referrerPolicy = 'no-referrer'; img.onload = () => mark.classList.add('has'); img.onerror = () => img.remove(); img.src = t.icon; mark.appendChild(img); }
     const txt = document.createElement('div'), name = document.createElement('b'), sub = document.createElement('span');
-    name.textContent = t.title || host; sub.textContent = host + (t.audible ? ' · playing sound' : '');
+    name.textContent = t.title || host; sub.textContent = t.current ? 'On the remote now · tap to bring it to the front' : host + (t.audible ? ' · playing sound' : '');
     txt.append(name, sub); b.append(mark, txt);
     b.onclick = async () => {
       buzz(); b.classList.add('hit');
@@ -722,6 +743,8 @@ wake();
   if (s && s.service === 'web' && s.phase === 'ready') setView(true);
   if (Q.has('sheet')) openSheet(true);
   if (Q.has('screen')) setView(true);
+  if (Q.has('pad')) setView(false);
+  if (Q.has('choose')) { choosing = true; render(); }
   if (!installed && !DEMO && (fromSetup || +(localStorage.getItem('opens') || 0) <= 3)) show($('pin'), true);
   if (START && !fromSetup && !DEMO && !Q.has('view') && s) {
     const mine = s.service === START;

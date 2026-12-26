@@ -70,8 +70,8 @@ async function open(c) {
 async function tabs() {
   const all = await chrome.tabs.query({});
   return {
-    tabs: all.filter((t) => /^https?:/.test(t.url || '') && t.id !== tabId)
-      .map((t) => ({ id: t.id, title: t.title || '', url: t.url, icon: /^https?:/.test(t.favIconUrl || '') ? t.favIconUrl : '', active: !!t.active, audible: !!t.audible })),
+    tabs: all.filter((t) => /^https?:/.test(t.url || ''))
+      .map((t) => ({ id: t.id, title: t.title || '', url: t.url, icon: /^https?:/.test(t.favIconUrl || '') ? t.favIconUrl : '', active: !!t.active, audible: !!t.audible, current: t.id === tabId })),
   };
 }
 

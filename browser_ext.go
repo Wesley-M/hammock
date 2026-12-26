@@ -297,6 +297,7 @@ type TabInfo struct {
 	Icon    string `json:"icon"`
 	Active  bool   `json:"active"`
 	Audible bool   `json:"audible"`
+	Current bool   `json:"current"` // the one Hammock controls now
 }
 
 func (h *ExtHub) tabs() ([]TabInfo, error) {
