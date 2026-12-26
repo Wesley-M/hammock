@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/cdproto/page"
+	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 )
@@ -182,15 +184,26 @@ func (w *windowBrowser) Eval(f frame, expr string, out any) error {
 	defer w.runMu.Unlock()
 	tctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
-	v, err := chromedp.Run(tctx, chromedp.Evaluate[any](expr))
+	// Like the extension's window: promises are waited for, and the script
+	// counts as something the user did (so play and full screen are allowed).
+	yes := true
+	wait := strings.HasPrefix(expr, "Promise.resolve(") // only wait when asked to; play() may never settle
+	var res runtime.EvaluateResult
+	_, err := chromedp.Run(tctx, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+		r, err := cdp.Call(ctx, t, runtime.Evaluate, runtime.EvaluateParams{Expression: expr, ReturnByValue: &yes, AwaitPromise: &wait, UserGesture: &yes})
+		res = r
+		return err
+	}))
 	if err != nil {
 		return err
 	}
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
+	if res.ExceptionDetails != nil {
+		return fmt.Errorf("script failed: %s", res.ExceptionDetails.Text)
 	}
-	return json.Unmarshal(b, out)
+	if out == nil || res.Result == nil || len(res.Result.Value) == 0 {
+		return nil
+	}
+	return json.Unmarshal(res.Result.Value, out)
 }
 
 // Frames attaches to the page's cross-site iframes, which Chrome exposes as

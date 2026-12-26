@@ -1,0 +1,48 @@
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+)
+
+// Full screen is asked for outright: on, then off, whatever has the focus.
+// A small player goes full screen together with what is drawn over it.
+func TestFullScreenOnAndOff(t *testing.T) {
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `<!doctype html><title>player</title><body style="margin:0">
+<h1>A page</h1><input id="box">
+<div id="player" style="position:relative;width:480px;height:270px"><div id="inner" style="width:480px;height:270px"><video id="v" style="width:480px;height:270px" src="/clip.webm"></video></div><div id="subs" style="position:absolute;bottom:0">subtitles</div></div>
+<script>document.getElementById('box').focus()</script>`)
+	}))
+	defer site.Close()
+	p := chromePlayer(t)
+	if err := p.OpenWeb(site.URL); err != nil {
+		t.Fatal(err)
+	}
+	waitPhase(t, p, "ready", 20*time.Second)
+	// the test page's video has no data, so point the helpers at it directly
+	_ = p.eval(p.live(), "", `(__h.video = () => document.getElementById('v'), true)`, nil)
+	if err := p.Command(Cmd{Name: "full", Arg: 1}); err != nil {
+		t.Fatal(err)
+	}
+	var id string
+	_ = p.live().Eval("", `document.fullscreenElement ? document.fullscreenElement.id : ""`, &id)
+	if id != "player" {
+		t.Fatalf("the player and its subtitles should be full screen, got %q", id)
+	}
+	time.Sleep(1600 * time.Millisecond)
+	if !p.State().Full {
+		t.Error("the state should say full screen")
+	}
+	if err := p.Command(Cmd{Name: "full", Arg: 0}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	_ = p.live().Eval("", `document.fullscreenElement ? document.fullscreenElement.id : ""`, &id)
+	if id != "" {
+		t.Fatalf("full screen should be off, still %q", id)
+	}
+}

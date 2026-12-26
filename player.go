@@ -46,6 +46,7 @@ type State struct {
 	Volume      int         `json:"volume"`    // 0-100, -1 when unknown
 	Muted       bool        `json:"muted"`
 	Video       *VideoState `json:"video,omitempty"`
+	Full        bool        `json:"full"` // the page is in full screen
 }
 
 // Cmd is one button press on the remote.
@@ -92,6 +93,8 @@ type Player struct {
 	viewW, viewH float64 // page size at the last Shot
 	curX, curY   float64 // the pointer drawn on the page
 	curSet       bool
+	full         bool // the page is in full screen
+	fullAt       time.Time
 
 	volMu    sync.Mutex
 	vol      int
@@ -386,6 +389,23 @@ func (p *Player) resume() {
 	}
 }
 
+// setFull puts the player in full screen, or takes it out. It asks the page
+// directly, so it does not depend on what has the keyboard's attention.
+func (p *Player) setFull(b Browser, on bool) bool {
+	if f, ok := b.(interface{ Focus() }); ok && on {
+		f.Focus() // full screen needs the window in front
+	}
+	var done bool
+	_ = p.eval(b, "", "true", nil) // makes sure the helpers are in the page
+	_ = b.Eval("", `Promise.resolve(`+js("full", on)+`)`, &done)
+	if done {
+		p.mu.Lock()
+		p.full, p.fullAt = on, time.Now()
+		p.mu.Unlock()
+	}
+	return done
+}
+
 // OpenWeb shows any web page on the PC, to be driven from the phone.
 func (p *Player) OpenWeb(typed string) error {
 	addr, err := webAddress(typed)
@@ -478,7 +498,8 @@ func (p *Player) doLaunch(ctx context.Context, svc Service) error {
 	if err != nil {
 		return err
 	}
-	if svc.FullscreenKey != "" {
+	// It is playing on the big screen: fill it.
+	if !p.setFull(b, true) && svc.FullscreenKey != "" {
 		_ = b.Key(svc.FullscreenKey)
 	}
 	p.mu.Lock()
@@ -826,6 +847,11 @@ func (p *Player) Command(c Cmd) error {
 			return b.Scroll(x, y, c.Arg)
 		}
 		return b.Move(x, y)
+	case "full":
+		if !p.setFull(b, c.Arg != 0) {
+			return errors.New("This page wouldn't go full screen")
+		}
+		return nil
 	case "text":
 		return b.Type(c.Text)
 	case "nav":
@@ -981,10 +1007,18 @@ func (p *Player) State() State {
 	if cached == nil || !fresh {
 		_, st := p.videoState(b)
 		cached = &st
+		var full bool
+		fullErr := b.Eval("", `!!document.fullscreenElement`, &full)
 		p.mu.Lock()
 		p.cached, p.cachedAt = cached, time.Now()
+		if fullErr == nil && time.Since(p.fullAt) > 1500*time.Millisecond {
+			p.full = full
+		}
 		p.mu.Unlock()
 	}
+	p.mu.Lock()
+	s.Full = p.full
+	p.mu.Unlock()
 	if cached.Has {
 		s.Video = cached
 		if s.Volume < 0 {

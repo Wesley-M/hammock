@@ -237,6 +237,43 @@
     return true;
   };
 
+  // Full screen, asked for outright instead of pressing a site's own key
+  // (which is a toggle, needs the player focused, and so works only sometimes).
+  // What goes full screen is the player with everything drawn over it
+  // (subtitles, controls): the whole page when the player already fills it,
+  // otherwise the biggest box that is the same size as the video.
+  h.isFull = () => !!document.fullscreenElement;
+  h.fullTarget = () => {
+    const vw = innerWidth, vh = innerHeight;
+    const fills = (r) => r.width >= vw * 0.85 && r.height >= vh * 0.8;
+    let el = h.video && h.video();
+    if (!el) {
+      // the player may live in a frame from another site
+      let best = null, area = 0;
+      for (const f of document.querySelectorAll('iframe')) {
+        const r = f.getBoundingClientRect(), a = r.width * r.height;
+        if (a > area && r.width > 200 && r.height > 120) { best = f; area = a; }
+      }
+      if (!best || area < vw * vh * 0.15) return document.documentElement;
+      el = best;
+    }
+    const r0 = el.getBoundingClientRect();
+    if (fills(r0)) return document.documentElement;
+    let top = el;
+    for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+      const r = p.getBoundingClientRect();
+      if (Math.abs(r.width - r0.width) > Math.max(6, r0.width * 0.03) || Math.abs(r.height - r0.height) > Math.max(6, r0.height * 0.03)) break;
+      top = p;
+    }
+    return top;
+  };
+  h.full = (on) => {
+    if (!on) { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); return true; }
+    if (document.fullscreenElement) return true;
+    const t = h.fullTarget();
+    return t.requestFullscreen({ navigationUI: 'hide' }).then(() => true, () => document.documentElement.requestFullscreen().then(() => true, () => false));
+  };
+
   h.css = (sel) => {
     const el = h.all(sel).find(visible);
     return el ? center(el) : none();

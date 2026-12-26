@@ -588,6 +588,9 @@ func (b *extBrowser) Shot() ([]byte, float64, float64, error) {
 	return img, size.W, size.H, err
 }
 
+// Focus brings Hammock's window and tab to the front.
+func (b *extBrowser) Focus() { _, _ = b.hub.call(5*time.Second, extCmd{Op: "focus"}) }
+
 func (b *extBrowser) Move(x, y float64) error {
 	return b.cdp("", "Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "x": x, "y": y}, nil)
 }

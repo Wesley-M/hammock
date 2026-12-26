@@ -322,3 +322,9 @@ html, body { max-width: 100%; overflow-x: hidden; }
   .chips .key { font-size: 14px; }
 }
 @media (max-width: 370px) { .keys.four .key, .dpad .key { font-size: 15px; padding: 0 4px; } }
+
+/* volume row with the full-screen key */
+.keys.vol { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 0.8fr); }
+.keys.vol .key { padding: 0 6px; }
+#fullKey svg { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 370px) { .keys.vol #muteText { display: none; } }

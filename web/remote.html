@@ -115,10 +115,11 @@
     <span id="dur"></span>
   </section>
 
-  <section class="keys three hide" id="volRow">
+  <section class="keys vol hide" id="volRow">
     <button class="key big" data-cmd="volDown" aria-label="Volume down">−</button>
     <button class="key" data-cmd="mute"><svg viewBox="0 0 24 24"><path d="M4 9.500h3l4.500-3.700v12.400L7 14.500H4z"/><path d="M15.500 9.200a4 4 0 0 1 0 5.600"/><path d="M18 6.800a7.500 7.500 0 0 1 0 10.400"/></svg><span id="muteText">Mute</span></button>
     <button class="key big" data-cmd="volUp" aria-label="Volume up">+</button>
+    <button class="key" id="fullKey" aria-label="Full screen"><svg viewBox="0 0 24 24" id="fullIn"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/></svg><svg viewBox="0 0 24 24" id="fullOut" class="hide"><path d="M8 4v4H4M16 4v4h4M8 20v-4H4M16 20v-4h4"/></svg></button>
   </section>
 
   <section class="keys two hide" id="episodeRow">
@@ -142,7 +143,7 @@
     <div class="dpad">
       <button class="key" data-key="back">Esc</button>
       <button class="key" data-key="up" aria-label="Up"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
-      <button class="key" data-key="f">Full screen</button>
+      <button class="key" data-key="tab">Tab</button>
       <button class="key" data-key="left" aria-label="Left"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
       <button class="key go" data-key="enter">OK</button>
       <button class="key" data-key="right" aria-label="Right"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
@@ -251,7 +252,7 @@ function showOver(big, small, level, ms) {
 }
 
 const acc = { zl: 0, zr: 0 };
-let keysPad = false;
+let keysPad = false, isFull = false, fullHold = 0;
 function render() {
   let phase = st ? st.phase : 'idle';
   S = st && st.service ? byId(st.service) || { id: st.service, name: st.serviceName } : null;
@@ -344,6 +345,8 @@ function render() {
   if (!v) clock = null;
   if (st && Date.now() > volHold) { vol = st.volume == null ? -1 : st.volume; muted = !!st.muted; }
   $('muteText').textContent = muted ? 'Unmute' : 'Mute';
+  if (st && Date.now() > fullHold) isFull = !!st.full;
+  show($('fullIn'), !isFull); show($('fullOut'), isFull); $('fullKey').setAttribute('aria-label', isFull ? 'Leave full screen' : 'Full screen');
 
   const left = st && st.sleepAt ? Math.max(1, Math.round((st.sleepAt * 1000 - Date.now()) / 60000)) : 0;
   $('moreText').textContent = left ? 'More · screen off in ' + left + ' min' : 'More';
@@ -704,6 +707,7 @@ document.querySelectorAll('[data-cmd]').forEach((b) => {
   b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } });
 });
 document.querySelectorAll('[data-key]').forEach((b) => b.onclick = () => cmd('key', 0, b.dataset.key));
+$('fullKey').addEventListener('pointerdown', (e) => { e.preventDefault(); isFull = !isFull; fullHold = Date.now() + 2500; render(); toast(isFull ? 'Full screen' : 'Left full screen', 1200); cmd('full', isFull ? 1 : 0).then((ok) => { if (!ok) { isFull = !isFull; fullHold = 0; render(); } }); });
 $('scrub').oninput = () => { dragging = true; const sc = $('scrub'); $('cur').textContent = fmt(sc.value); sc.style.setProperty('--p', (sc.value / sc.max * 100) + '%'); };
 $('scrub').onchange = () => { const t = +$('scrub').value; dragging = false; jump(t); cmd('seekTo', t); };
 

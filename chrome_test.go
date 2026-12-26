@@ -55,8 +55,9 @@ func fakeSite(t *testing.T) *httptest.Server {
 	// A site whose tiles open a details page with a Resume button.
 	mux.HandleFunc("/home2", page(lazyRail(`<section><h2><span>Continue Watching</span></h2><div class="row"><a class="tile" href="/details/42">a</a></div></section>`)))
 	mux.HandleFunc("/details/42", page(`<h1>Some Show</h1><button onclick="location.href='/watch/42'">Retomar</button>`))
-	mux.HandleFunc("/watch/", page(`<video id="v" src="/clip.wav"></video>
-<button id="skip" onclick="v.currentTime=90" style="display:none">Pular abertura</button>
+	// Like real players: the video sits in a box together with what is drawn over it.
+	mux.HandleFunc("/watch/", page(`<div id="player" style="position:relative;width:640px;height:360px"><video id="v" src="/clip.wav" style="width:640px;height:360px"></video>
+<button id="skip" onclick="v.currentTime=90" style="display:none;position:absolute;right:20px;bottom:20px">Pular abertura</button></div>
 <script>v.addEventListener('loadedmetadata', () => { v.currentTime = 20; v.play(); setTimeout(() => skip.style.display='block', 300); });</script>`))
 	mux.HandleFunc("/clip.wav", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeContent(w, r, "clip.wav", time.Time{}, bytes.NewReader(clip))

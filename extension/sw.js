@@ -106,6 +106,7 @@ async function handle(c) {
     await restore();
     if (c.op === 'open') result = await open(c);
     else if (c.op === 'close') { await letGo(true); result = {}; }
+    else if (c.op === 'focus') { if (await tabAlive()) { await chrome.windows.update(winId, { focused: true }); await chrome.tabs.update(tabId, { active: true }); } result = {}; }
     else if (c.op === 'tabs') result = await tabs();
     else if (c.op === 'adopt') result = await adopt(c);
     else if (c.op === 'status') result = await status();
