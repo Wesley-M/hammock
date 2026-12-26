@@ -42,6 +42,14 @@ Open the setup page (`http://<pc-ip>:7878/setup`, or scan the QR code) and follo
 
 Most services ask "Who's watching?" first. Type your profile's name once on the setup page and Hammock picks it everywhere; part of the name is enough, and one service can use a different name. A profile locked with a PIN still needs the PC's keyboard.
 
+## One app on the phone
+
+Hammock is one home-screen icon. Opening it shows the remote for whatever the PC is playing, or, when nothing is, a list to start from: each service's "Play my latest", or any web page by address or search.
+
+Every page can be driven from the phone: switch from **Remote** to **Screen** to see the PC's page, tap it to click, slide to scroll, and use **Type** to enter text. Protected video shows as black in that picture; everything else is visible.
+
+Opening and driving arbitrary pages is limited to phones that scanned the code on the PC's setup page (the code is only shown on the PC itself). Playback controls work for anything on the home network, as before.
+
 ## Daily use
 
 1. Leave the app on your phone (that is what makes it save your position) and tap the service's icon.

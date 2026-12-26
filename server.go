@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -27,6 +28,9 @@ type Server struct {
 	// ext is the link to the Hammock extension in the PC's Chrome; nil in tests.
 	ext    *ExtHub
 	extDir string
+	// openFn opens any web page and shotFn pictures it; nil in tests.
+	openFn func(typed string) error
+	shotFn func() ([]byte, error)
 	// screenFn shows what Hammock's Chrome is displaying; nil in tests.
 	screenFn func() (Screen, error)
 }
@@ -50,6 +54,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/ext/show", s.extShow)
 	mux.HandleFunc("GET /api/screen", s.screen)
 	mux.HandleFunc("GET /api/screen.png", s.screen)
+	mux.HandleFunc("POST /api/open", s.open)
+	mux.HandleFunc("GET /api/view", s.view)
+	mux.HandleFunc("GET /manifest.json", s.appManifest)
 	mux.HandleFunc("POST /api/launch", s.launch)
 	mux.HandleFunc("POST /api/cmd", s.cmd)
 	mux.HandleFunc("POST /api/config", s.saveConfig)
@@ -81,24 +88,108 @@ func (s *Server) views() []svcView {
 	return out
 }
 
-func (s *Server) root(w http.ResponseWriter, r *http.Request) {
-	if st := s.ctl.State(); st.Service != "" && st.Phase != "idle" {
-		http.Redirect(w, r, "/r/"+st.Service+"?view=1", http.StatusFound)
-		return
+// paired says whether this device may drive any web page: the PC itself, or
+// a phone that scanned the code on the PC's setup page.
+func (s *Server) paired(r *http.Request) bool {
+	if isLocal(r) {
+		return true
 	}
-	http.Redirect(w, r, "/setup", http.StatusFound)
+	c, err := r.Cookie("hk")
+	return err == nil && s.cfg.Key != "" && subtle.ConstantTimeCompare([]byte(c.Value), []byte(s.cfg.Key)) == 1
 }
 
+// pair accepts the key carried by the scanned code and remembers the phone.
+func (s *Server) pair(w http.ResponseWriter, r *http.Request) bool {
+	k := r.URL.Query().Get("k")
+	if k == "" {
+		return false
+	}
+	if subtle.ConstantTimeCompare([]byte(k), []byte(s.cfg.Key)) == 1 {
+		http.SetCookie(w, &http.Cookie{Name: "hk", Value: k, Path: "/", MaxAge: 10 * 365 * 24 * 3600, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	}
+	q := r.URL.Query()
+	q.Del("k")
+	u := *r.URL
+	u.RawQuery = q.Encode()
+	http.Redirect(w, r, u.String(), http.StatusFound)
+	return true
+}
+
+// The app: one page that is the remote for whatever the PC is showing, and
+// the place to start something when it is showing nothing.
+func (s *Server) app(w http.ResponseWriter, r *http.Request, start string) {
+	if s.pair(w, r) {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	_ = pages.ExecuteTemplate(w, "remote.html", map[string]any{"All": s.views(), "Start": start})
+}
+
+func (s *Server) root(w http.ResponseWriter, r *http.Request) { s.app(w, r, "") }
+
+// remote is the old per-service icon: the app, starting that service.
 func (s *Server) remote(w http.ResponseWriter, r *http.Request) {
 	svc, ok := s.rules.Rules().Get(r.PathValue("id"))
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
-	_ = pages.ExecuteTemplate(w, "remote.html", map[string]any{
-		"S": svcView{svc, appLink(svc)}, "All": s.views(),
+	s.app(w, r, svc.ID)
+}
+
+func (s *Server) appManifest(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/manifest+json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"name": "Hammock", "short_name": "Hammock",
+		"start_url": "/", "scope": "/", "display": "standalone",
+		"background_color": "#080706", "theme_color": "#080706",
+		"icons": []map[string]string{{"src": "/static/icons/hammock.png", "sizes": "512x512", "type": "image/png"}},
 	})
+}
+
+// open shows any web page on the PC.
+func (s *Server) open(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		URL string `json:"url"`
+	}
+	if !guard(w, r, &req) {
+		return
+	}
+	if !s.paired(r) {
+		fail(w, http.StatusUnauthorized, needPairing)
+		return
+	}
+	if s.openFn == nil {
+		fail(w, 503, "Not available")
+		return
+	}
+	if err := s.openFn(req.URL); err != nil {
+		fail(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+const needPairing = "Scan the code on the PC's setup page with this phone once. After that you can open and control any page."
+
+// view is a picture of the page, for tapping on.
+func (s *Server) view(w http.ResponseWriter, r *http.Request) {
+	if !s.paired(r) {
+		fail(w, http.StatusUnauthorized, needPairing)
+		return
+	}
+	if s.shotFn == nil {
+		fail(w, 503, "Not available")
+		return
+	}
+	img, err := s.shotFn()
+	if err != nil {
+		fail(w, 503, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", http.DetectContentType(img))
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(img)
 }
 
 func (s *Server) manifest(w http.ResponseWriter, r *http.Request) {
@@ -123,6 +214,9 @@ func isLocal(r *http.Request) bool {
 }
 
 func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
+	if s.pair(w, r) {
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	_ = pages.ExecuteTemplate(w, "setup.html", map[string]any{
 		"All": s.views(), "Base": s.baseURL(), "OnPC": isLocal(r),
@@ -131,7 +225,12 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) qr(w http.ResponseWriter, r *http.Request) {
-	png, err := qrcode.Encode(s.baseURL()+"/setup", qrcode.Medium, 360)
+	// The code carries the pairing key, so it is only shown on the PC itself.
+	if !isLocal(r) {
+		http.NotFound(w, r)
+		return
+	}
+	png, err := qrcode.Encode(s.baseURL()+"/?k="+s.cfg.Key, qrcode.Medium, 360)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
 		return
@@ -165,7 +264,12 @@ func guard(w http.ResponseWriter, r *http.Request, into any) bool {
 	return true
 }
 
-func (s *Server) state(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, s.ctl.State()) }
+func (s *Server) state(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, struct {
+		State
+		Paired bool `json:"paired"`
+	}{s.ctl.State(), s.paired(r)})
+}
 
 func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
 	var req struct {
@@ -184,6 +288,10 @@ func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
 func (s *Server) cmd(w http.ResponseWriter, r *http.Request) {
 	var c Cmd
 	if !guard(w, r, &c) {
+		return
+	}
+	if webCmds[c.Name] && !s.paired(r) {
+		fail(w, http.StatusUnauthorized, needPairing)
 		return
 	}
 	if err := s.ctl.Command(c); err != nil {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -50,7 +51,14 @@ type Cmd struct {
 	Name string  `json:"cmd"`
 	Arg  float64 `json:"arg"`
 	Key  string  `json:"key"`
+	X    float64 `json:"x"` // tap and scroll: where, as a fraction of the page
+	Y    float64 `json:"y"`
+	Text string  `json:"text"`
 }
+
+// webCmds act on any page, not only on a player, so only paired phones
+// may send them.
+var webCmds = map[string]bool{"tap": true, "scroll": true, "text": true, "nav": true}
 
 // Controller is what the HTTP server needs; Player is the real one.
 type Controller interface {
@@ -79,6 +87,7 @@ type Player struct {
 	userPaused   bool
 	launchCancel context.CancelFunc
 	launchedAt   time.Time
+	viewW, viewH float64 // page size at the last Shot
 
 	volMu    sync.Mutex
 	vol      int
@@ -234,6 +243,43 @@ func (p *Player) Launch(id string) error {
 	if !ok {
 		return fmt.Errorf("unknown service %q", id)
 	}
+	p.start(svc)
+	return nil
+}
+
+// webAddress turns what was typed into an address: a link as it is, a bare
+// site name with https, anything else as a search.
+func webAddress(typed string) (string, error) {
+	typed = strings.TrimSpace(typed)
+	if typed == "" {
+		return "", errors.New("Type an address or something to search for")
+	}
+	if strings.Contains(typed, "://") {
+		u, err := url.Parse(typed)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return "", errors.New("Only web addresses can be opened")
+		}
+		return u.String(), nil
+	}
+	if !strings.ContainsAny(typed, " \t") && strings.Contains(typed, ".") {
+		if u, err := url.Parse("https://" + typed); err == nil && u.Host != "" {
+			return u.String(), nil
+		}
+	}
+	return "https://www.google.com/search?q=" + url.QueryEscape(typed), nil
+}
+
+// OpenWeb shows any web page on the PC, to be driven from the phone.
+func (p *Player) OpenWeb(typed string) error {
+	addr, err := webAddress(typed)
+	if err != nil {
+		return err
+	}
+	p.start(Service{ID: "web", Name: "Web page", Home: addr, NoSettle: true})
+	return nil
+}
+
+func (p *Player) start(svc Service) {
 	ctx, cancel := context.WithCancel(context.Background())
 	p.mu.Lock()
 	if p.launchCancel != nil {
@@ -249,7 +295,6 @@ func (p *Player) Launch(id string) error {
 			p.setPhase("error", err.Error())
 		}
 	}()
-	return nil
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) bool {
@@ -300,6 +345,10 @@ func (p *Player) doLaunch(ctx context.Context, svc Service) error {
 	}
 	if svc.Cast {
 		p.setPhase("ready", "Open the "+svc.Name+" app on your phone and cast to the PC.")
+		return nil
+	}
+	if svc.ID == "web" {
+		p.setPhase("ready", "")
 		return nil
 	}
 
@@ -437,6 +486,21 @@ func (p *Player) Screen() (Screen, error) {
 		return Screen{}, errors.New("Nothing is open on the PC")
 	}
 	return b.Screen()
+}
+
+// Shot is a quick picture of the page for the phone to tap on.
+func (p *Player) Shot() ([]byte, error) {
+	b := p.live()
+	if b == nil {
+		return nil, errors.New("Nothing is open on the PC")
+	}
+	img, w, h, err := b.Shot()
+	if err == nil {
+		p.mu.Lock()
+		p.viewW, p.viewH = w, h
+		p.mu.Unlock()
+	}
+	return img, err
 }
 
 // pickProfile clicks the configured profile if a tile for it is on screen.
@@ -599,6 +663,25 @@ func (p *Player) Command(c Cmd) error {
 		return nil
 	case "key":
 		return b.Key(c.Key)
+	case "tap", "scroll":
+		p.mu.Lock()
+		w, h := p.viewW, p.viewH
+		p.mu.Unlock()
+		if w == 0 || h == 0 {
+			return errors.New("The picture of the PC isn't ready yet")
+		}
+		if c.Name == "tap" {
+			return b.Click(c.X*w, c.Y*h)
+		}
+		return b.Scroll(c.X*w, c.Y*h, c.Arg)
+	case "text":
+		return b.Type(c.Text)
+	case "nav":
+		script, ok := map[string]string{"back": "history.back()", "forward": "history.forward()", "reload": "location.reload()"}[c.Key]
+		if !ok {
+			return fmt.Errorf("unknown move %q", c.Key)
+		}
+		return b.Eval("", script+", true", nil)
 	case "skip", "next":
 		pat, what := svc.SkipText, "skip"
 		if c.Name == "next" {

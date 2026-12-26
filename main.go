@@ -75,7 +75,7 @@ func runAgent(args []string) {
 	if err != nil {
 		log.Printf("couldn't write the Chrome extension: %v", err)
 	}
-	srv := &Server{cfg: cfg, rules: rules, ctl: player, screenFn: player.Screen, ext: player.hub, extDir: extDir}
+	srv := &Server{cfg: cfg, rules: rules, ctl: player, screenFn: player.Screen, openFn: player.OpenWeb, shotFn: player.Shot, ext: player.hub, extDir: extDir}
 	log.Printf("hammock %s listening — phone setup page: http://%s:%d/setup", version, lanIP(), cfg.Port)
 	log.Fatal(http.Serve(ln, srv.Handler()))
 }

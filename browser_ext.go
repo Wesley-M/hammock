@@ -434,6 +434,7 @@ var extKeys = map[string]keyDef{
 	"left": {"ArrowLeft", "ArrowLeft", "", 37}, "right": {"ArrowRight", "ArrowRight", "", 39},
 	"enter": {"Enter", "Enter", "\r", 13}, "back": {"Escape", "Escape", "", 27}, "tab": {"Tab", "Tab", "", 9},
 	"space": {" ", "Space", " ", 32}, "f": {"f", "KeyF", "f", 70}, "m": {"m", "KeyM", "m", 77},
+	"backspace": {"Backspace", "Backspace", "", 8},
 }
 
 func (b *extBrowser) Key(name string) error {
@@ -465,6 +466,29 @@ func (b *extBrowser) Screen() (Screen, error) {
 	png, err := base64.StdEncoding.DecodeString(shot.Data)
 	s.PNG = png
 	return s, err
+}
+
+func (b *extBrowser) Shot() ([]byte, float64, float64, error) {
+	var size struct{ W, H float64 }
+	if err := b.Eval("", `({W: innerWidth, H: innerHeight})`, &size); err != nil {
+		return nil, 0, 0, err
+	}
+	var shot struct {
+		Data string `json:"data"`
+	}
+	if err := b.cdp("", "Page.captureScreenshot", map[string]any{"format": "jpeg", "quality": 45, "optimizeForSpeed": true}, &shot); err != nil {
+		return nil, 0, 0, err
+	}
+	img, err := base64.StdEncoding.DecodeString(shot.Data)
+	return img, size.W, size.H, err
+}
+
+func (b *extBrowser) Scroll(x, y, dy float64) error {
+	return b.cdp("", "Input.dispatchMouseEvent", map[string]any{"type": "mouseWheel", "x": x, "y": y, "deltaX": 0, "deltaY": dy}, nil)
+}
+
+func (b *extBrowser) Type(text string) error {
+	return b.cdp("", "Input.insertText", map[string]any{"text": text}, nil)
 }
 
 func (b *extBrowser) Close() {

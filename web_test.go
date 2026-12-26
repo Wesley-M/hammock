@@ -1,0 +1,134 @@
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestWebAddress(t *testing.T) {
+	for typed, want := range map[string]string{
+		"example.com":               "https://example.com",
+		" news.site.org/a?b=1 ":     "https://news.site.org/a?b=1",
+		"http://192.168.1.5:8080/x": "http://192.168.1.5:8080/x",
+		"how to tie a hammock":      "https://www.google.com/search?q=how+to+tie+a+hammock",
+		"hammock":                   "https://www.google.com/search?q=hammock",
+	} {
+		if got, err := webAddress(typed); err != nil || got != want {
+			t.Errorf("%q → %q (%v), want %q", typed, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", "file:///etc/passwd", "javascript://x", "chrome://settings"} {
+		if got, err := webAddress(bad); err == nil {
+			t.Errorf("%q should be refused, got %q", bad, got)
+		}
+	}
+}
+
+// Opening and driving any page is only for the PC itself and for phones
+// that scanned its code.
+func TestWebControlNeedsPairing(t *testing.T) {
+	t.Setenv("HAMMOCK_DATA", t.TempDir())
+	cfg := loadConfig()
+	rec := &recorder{}
+	var opened string
+	srv := &Server{cfg: cfg, rules: NewRuleStore(cfg.DataDir), ctl: rec,
+		openFn: func(u string) error { opened = u; return nil },
+		shotFn: func() ([]byte, error) { return []byte("\x89PNG\r\n\x1a\n"), nil }}
+	h := srv.Handler()
+	do := func(method, path, body, remote, cookie string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.RemoteAddr = remote
+		req.Header.Set("X-Hammock", "1")
+		req.Header.Set("Content-Type", "application/json")
+		if cookie != "" {
+			req.AddCookie(&http.Cookie{Name: "hk", Value: cookie})
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w
+	}
+	const phone, pc = "192.168.1.50:5000", "127.0.0.1:5000"
+
+	if w := do("POST", "/api/open", `{"url":"example.com"}`, phone, ""); w.Code != http.StatusUnauthorized {
+		t.Errorf("an unpaired phone opened a page: %d", w.Code)
+	}
+	if w := do("POST", "/api/cmd", `{"cmd":"tap","x":0.5,"y":0.5}`, phone, ""); w.Code != http.StatusUnauthorized {
+		t.Errorf("an unpaired phone tapped: %d", w.Code)
+	}
+	if w := do("GET", "/api/view", "", phone, "wrong"); w.Code != http.StatusUnauthorized {
+		t.Errorf("an unpaired phone saw the screen: %d", w.Code)
+	}
+	if w := do("GET", "/qr.png", "", phone, ""); w.Code != http.StatusNotFound {
+		t.Errorf("the pairing code must only be shown on the PC: %d", w.Code)
+	}
+	// Playback controls stay open to the home network as before.
+	if w := do("POST", "/api/cmd", `{"cmd":"toggle"}`, phone, ""); w.Code != 200 {
+		t.Errorf("toggle: %d", w.Code)
+	}
+
+	// Scanning the code sets the cookie and drops the key from the address.
+	w := do("GET", "/?k="+cfg.Key, "", phone, "")
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "/" || !strings.Contains(w.Header().Get("Set-Cookie"), "hk="+cfg.Key) {
+		t.Fatalf("pairing: %d %q %q", w.Code, w.Header().Get("Location"), w.Header().Get("Set-Cookie"))
+	}
+	if w := do("GET", "/?k=nope", "", phone, ""); strings.Contains(w.Header().Get("Set-Cookie"), "hk=") {
+		t.Error("a wrong key must not pair")
+	}
+	if w := do("POST", "/api/open", `{"url":"example.com"}`, phone, cfg.Key); w.Code != 200 || opened != "example.com" {
+		t.Errorf("a paired phone should open pages: %d %q", w.Code, opened)
+	}
+	if w := do("GET", "/api/view", "", phone, cfg.Key); w.Code != 200 || w.Header().Get("Content-Type") != "image/png" {
+		t.Errorf("view: %d %s", w.Code, w.Header().Get("Content-Type"))
+	}
+	if w := do("POST", "/api/cmd", `{"cmd":"tap","x":0.5,"y":0.5}`, pc, ""); w.Code != 200 {
+		t.Errorf("the PC itself is always allowed: %d", w.Code)
+	}
+	if w := do("GET", "/api/state", "", phone, cfg.Key); !strings.Contains(w.Body.String(), `"paired":true`) {
+		t.Errorf("state should say paired: %s", w.Body.String())
+	}
+}
+
+// Any page: open it, get a picture, tap a button, type into a field, scroll.
+func TestOpenAndDriveAWebPage(t *testing.T) {
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `<!doctype html><title>plain</title><body style="margin:0;height:4000px">
+<button style="position:fixed;left:0;top:0;width:100vw;height:50vh" onclick="document.title='tapped';document.getElementById('f').focus()">go</button>
+<input id="f" style="position:fixed;left:0;top:60vh;width:100vw;height:10vh">`)
+	}))
+	defer site.Close()
+	p := chromePlayer(t)
+	if err := p.OpenWeb(site.URL); err != nil {
+		t.Fatal(err)
+	}
+	if st := waitPhase(t, p, "ready", 30*time.Second); st.Service != "web" {
+		t.Fatalf("state %+v", st)
+	}
+	img, err := p.Shot()
+	if err != nil || len(img) < 500 {
+		t.Fatalf("picture: %v, %d bytes", err, len(img))
+	}
+	if err := p.Command(Cmd{Name: "tap", X: 0.5, Y: 0.25}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Command(Cmd{Name: "text", Text: "olá hammock"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Command(Cmd{Name: "scroll", X: 0.5, Y: 0.9, Arg: 600}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(400 * time.Millisecond)
+	var got struct {
+		Title, Typed string
+		Y            float64
+	}
+	if err := p.eval(p.live(), "", `({Title: document.title, Typed: document.getElementById('f').value, Y: scrollY})`, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Title != "tapped" || got.Typed != "olá hammock" || got.Y < 300 {
+		t.Fatalf("after tap, type and scroll: %+v", got)
+	}
+}

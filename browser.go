@@ -34,6 +34,10 @@ type Browser interface {
 	Click(x, y float64) error
 	Key(name string) error
 	Screen() (Screen, error)
+	// Shot is a quick picture of the page plus its size in page pixels.
+	Shot() (img []byte, w, h float64, err error)
+	Scroll(x, y, dy float64) error
+	Type(text string) error
 	Close()
 }
 
@@ -245,7 +249,7 @@ func (w *windowBrowser) Click(x, y float64) error {
 
 var keyMap = map[string]string{
 	"up": kb.ArrowUp, "down": kb.ArrowDown, "left": kb.ArrowLeft, "right": kb.ArrowRight,
-	"enter": kb.Enter, "back": kb.Escape, "tab": kb.Tab, "space": " ", "f": "f", "m": "m",
+	"enter": kb.Enter, "back": kb.Escape, "tab": kb.Tab, "space": " ", "f": "f", "m": "m", "backspace": kb.Backspace,
 }
 
 func (w *windowBrowser) Key(name string) error {
@@ -277,6 +281,39 @@ func (w *windowBrowser) Screen() (Screen, error) {
 	s.Title, _ = chromedp.Run(tctx, chromedp.Title())
 	s.PNG, err = chromedp.Run(tctx, chromedp.CaptureScreenshot())
 	return s, err
+}
+
+func (w *windowBrowser) Shot() ([]byte, float64, float64, error) {
+	var size struct{ W, H float64 }
+	if err := w.Eval("", `({W: innerWidth, H: innerHeight})`, &size); err != nil {
+		return nil, 0, 0, err
+	}
+	tab := w.tabCtx()
+	if tab == nil {
+		return nil, 0, 0, errClosed
+	}
+	w.runMu.Lock()
+	defer w.runMu.Unlock()
+	tctx, cancel := context.WithTimeout(tab, 8*time.Second)
+	defer cancel()
+	img, err := chromedp.Run(tctx, chromedp.CaptureScreenshot())
+	return img, size.W, size.H, err
+}
+
+func (w *windowBrowser) Scroll(x, y, dy float64) error {
+	tab := w.tabCtx()
+	if tab == nil {
+		return errClosed
+	}
+	return w.do(tab, 5*time.Second, call(input.DispatchMouseEvent, input.DispatchMouseEventParams{Type: input.DispatchMouseEventTypeMouseWheel, X: x, Y: y, DeltaX: 0.01, DeltaY: dy}))
+}
+
+func (w *windowBrowser) Type(text string) error {
+	tab := w.tabCtx()
+	if tab == nil {
+		return errClosed
+	}
+	return w.do(tab, 5*time.Second, call(input.InsertText, input.InsertTextParams{Text: text}))
 }
 
 func (w *windowBrowser) Close() {

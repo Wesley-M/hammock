@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"net"
 	"os"
@@ -15,6 +17,7 @@ type Config struct {
 	SettleSeconds float64           `json:"settleSeconds"`
 	ChromePath    string            `json:"chromePath,omitempty"`
 	Kiosk         bool              `json:"kiosk"`
+	Key           string            `json:"key,omitempty"`       // phones that scanned the PC's code know it
 	OwnWindow     bool              `json:"ownWindow,omitempty"` // a separate, signed-out Chrome instead of the everyday one
 	ProfileName   string            `json:"profile,omitempty"`   // picked on any "Who's watching?" screen (loose match)
 	Profiles      map[string]string `json:"profiles,omitempty"`  // service id -> a different name for that service
@@ -54,6 +57,12 @@ func loadConfig() *Config {
 	}
 	c.DataDir = dir
 	c.ProfileDir = filepath.Join(dir, "chrome-profile")
+	if c.Key == "" {
+		raw := make([]byte, 16)
+		_, _ = rand.Read(raw)
+		c.Key = hex.EncodeToString(raw)
+		_ = c.Save()
+	}
 	return c
 }
 
