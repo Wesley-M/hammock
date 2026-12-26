@@ -70,7 +70,7 @@ func runAgent(args []string) {
 	rules := NewRuleStore(cfg.DataDir)
 	go rules.RefreshLoop()
 	player := NewPlayer(cfg, rules)
-	srv := &Server{cfg: cfg, rules: rules, ctl: player, importFn: player.Import}
+	srv := &Server{cfg: cfg, rules: rules, ctl: player, importFn: player.Import, screenFn: player.Screen}
 	log.Printf("hammock %s listening — phone setup page: http://%s:%d/setup", version, lanIP(), cfg.Port)
 	log.Fatal(http.Serve(ln, srv.Handler()))
 }

@@ -196,6 +196,7 @@
   // Is this a sign-in page? Used to explain why nothing started playing.
   h.login = () => {
     const ok = (e) => visible(e) && !e.disabled;
+    if (/\/(login|log-in|signin|sign-in)(\/|$)/i.test(location.pathname)) return true;
     return h.all('input[type=password],input[type=email],input[autocomplete~=username],input[name*=userLogin i]').some(ok);
   };
 

@@ -53,6 +53,8 @@
     </div>
   </section>
 
+  <a class="key hide" id="peek" href="/api/screen.png" target="_blank">See what the PC is showing</a>
+
   <section class="bar hide" id="bar">
     <b id="cur">0:00</b>
     <input class="scrub" id="scrub" type="range" min="0" max="100" step="1" value="0" aria-label="Position">
@@ -179,6 +181,7 @@ function render() {
     show($('dots'), busy);
     if (busy) { const i = ORDER.indexOf(phase); [...$('dots').children].forEach((d, n) => d.className = n < i ? 'done' : n === i ? 'cur' : ''); }
   }
+  show($('peek'), phase === 'error' && !DEMO);
   show($('tip'), !saying && +(localStorage.getItem('opens') || 0) <= 6);
 
   show($('now'), live && (!!v || phase === 'playing'));

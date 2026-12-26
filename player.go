@@ -528,6 +528,33 @@ func (p *Player) runStep(ctx, tab context.Context, svc Service, st Step) error {
 	return fmt.Errorf("unknown step %q", st.Op)
 }
 
+// Screen is what Hammock's Chrome is showing right now, so a failure can be
+// seen from the phone instead of guessed at.
+type Screen struct {
+	URL   string `json:"url"`
+	Title string `json:"title"`
+	PNG   []byte `json:"-"`
+}
+
+func (p *Player) Screen() (Screen, error) {
+	tab := p.tabCtx()
+	if tab == nil || tab.Err() != nil {
+		return Screen{}, fmt.Errorf("Chrome isn't open on the PC")
+	}
+	p.runMu.Lock()
+	defer p.runMu.Unlock()
+	tctx, cancel := context.WithTimeout(tab, 8*time.Second)
+	defer cancel()
+	var s Screen
+	var err error
+	if s.URL, err = chromedp.Run(tctx, chromedp.Location()); err != nil {
+		return s, err
+	}
+	s.Title, _ = chromedp.Run(tctx, chromedp.Title())
+	s.PNG, err = chromedp.Run(tctx, chromedp.CaptureScreenshot())
+	return s, err
+}
+
 // pickProfile clicks the configured profile if a tile for it is on screen.
 func (p *Player) pickProfile(tab context.Context, svc Service) bool {
 	name := p.cfg.Profile(svc.ID)

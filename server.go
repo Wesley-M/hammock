@@ -25,6 +25,8 @@ type Server struct {
 	ctl   Controller
 	// importFn copies sign-ins from the everyday Chrome; nil in tests.
 	importFn func(profile string) (ImportResult, error)
+	// screenFn shows what Hammock's Chrome is displaying; nil in tests.
+	screenFn func() (Screen, error)
 }
 
 func (s *Server) Handler() http.Handler {
@@ -38,6 +40,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /qr.png", s.qr)
 	mux.HandleFunc("GET /api/state", s.state)
 	mux.HandleFunc("GET /api/doctor", s.doctor)
+	mux.HandleFunc("GET /api/screen", s.screen)
+	mux.HandleFunc("GET /api/screen.png", s.screen)
 	mux.HandleFunc("POST /api/launch", s.launch)
 	mux.HandleFunc("POST /api/cmd", s.cmd)
 	mux.HandleFunc("POST /api/config", s.saveConfig)
@@ -230,6 +234,27 @@ func (s *Server) importRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, res)
+}
+
+// screen answers "what is the PC showing?": the address as JSON, or the
+// picture itself at /api/screen.png.
+func (s *Server) screen(w http.ResponseWriter, r *http.Request) {
+	if s.screenFn == nil {
+		fail(w, 503, "Not available")
+		return
+	}
+	sc, err := s.screenFn()
+	if err != nil {
+		fail(w, 503, err.Error())
+		return
+	}
+	if strings.HasSuffix(r.URL.Path, ".png") {
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(sc.PNG)
+		return
+	}
+	writeJSON(w, 200, sc)
 }
 
 func (s *Server) doctor(w http.ResponseWriter, r *http.Request) {
