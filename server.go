@@ -1,8 +1,10 @@
 package main
 
 import (
+	"crypto/sha256"
 	"crypto/subtle"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -18,6 +20,19 @@ import (
 
 //go:embed web
 var webFS embed.FS
+
+// buildID changes whenever the app's pages do, so open remotes reload themselves.
+var buildID = func() string {
+	h := sha256.New()
+	_ = fs.WalkDir(webFS, "web", func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && !strings.HasSuffix(path, ".png") && !strings.HasSuffix(path, ".woff2") {
+			b, _ := webFS.ReadFile(path)
+			h.Write(b)
+		}
+		return nil
+	})
+	return hex.EncodeToString(h.Sum(nil))[:12]
+}()
 
 var pages = template.Must(template.ParseFS(webFS, "web/remote.html", "web/setup.html"))
 
@@ -308,8 +323,9 @@ func guard(w http.ResponseWriter, r *http.Request, into any) bool {
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, struct {
 		State
-		Paired bool `json:"paired"`
-	}{s.ctl.State(), s.paired(r)})
+		Paired bool   `json:"paired"`
+		Build  string `json:"build"`
+	}{s.ctl.State(), s.paired(r), buildID})
 }
 
 func (s *Server) launch(w http.ResponseWriter, r *http.Request) {

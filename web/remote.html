@@ -204,6 +204,7 @@ const busyText = (S, phase) => ({
   finding: ['Finding your show', 'Looking for Continue Watching.'],
   starting: ['Starting', 'Almost there.'],
 }[phase]);
+let build = '';
 let st = null, S = null, v = null, live = false, canRetry = false, dragging = false, reached = true, optimistic = 0;
 let viewOn = false;                    // showing the PC's screen instead of the pad
 let mouseOn = false;                   // or a trackpad for the pointer on the PC
@@ -318,6 +319,8 @@ function render() {
 async function poll() {
   if (DEMO) { st = demoState(); reached = true; render(); return st; }
   try { const r = await fetch('/api/state', { cache: 'no-store' }); st = await r.json(); reached = true; } catch (e) { reached = false; }
+  // The PC has a newer version of this app: load it (an installed app otherwise keeps the old one open).
+  if (st && st.build) { if (!build) build = st.build; else if (build !== st.build && !g && !vg) { location.reload(); return st; } }
   render();
   return st;
 }
@@ -447,7 +450,7 @@ pad.addEventListener('pointercancel', endGesture);
 // Scrolling with weight: it follows the finger, and when the finger lets go
 // it keeps gliding and slows down, like a phone's own scrolling.
 function scroller(sendFn) {
-  let owed = 0, busy = false, vel = 0, carry = 0, lastAt = 0, raf = 0;
+  let owed = 0, busy = false, vel = 0, carry = 0, lastAt = 0, raf = 0, recent = [];
   const pump = async () => {
     if (busy) return; busy = true;
     while (Math.abs(owed) >= 1) { const d = owed; owed = 0; await sendFn(d); }
@@ -466,15 +469,22 @@ function scroller(sendFn) {
   };
   return {
     // Touching again stops the glide but remembers it, so flick after flick builds speed.
-    touch() { cancelAnimationFrame(raf); carry = vel; vel = 0; lastAt = performance.now(); },
+    touch() { cancelAnimationFrame(raf); carry = vel; vel = 0; recent = []; lastAt = performance.now(); },
     add(d) {
       const now = performance.now(), dt = Math.max(1, now - lastAt); lastAt = now;
       d *= gain(Math.abs(d) / dt);
-      vel = vel * 0.6 + (d / dt) * 0.4;         // px per ms, smoothed
+      recent.push({ at: now, d }); while (recent.length > 1 && now - recent[0].at > 140) recent.shift();
       owed += d; pump();
     },
     release() {
-      if (performance.now() - lastAt > 80) vel = 0;        // the finger had stopped: no glide
+      // Speed over the last moments of the slide, the way phones measure a flick.
+      const now = performance.now();
+      vel = 0;
+      if (recent.length > 1 && now - lastAt < 160) {
+        let sum = 0; for (let i = 1; i < recent.length; i++) sum += recent[i].d;
+        vel = sum / Math.max(16, recent[recent.length - 1].at - recent[0].at);
+      }
+      recent = [];
       if (vel && carry && Math.sign(vel) === Math.sign(carry)) vel += carry * 0.7;
       carry = 0;
       vel = Math.max(-9, Math.min(9, vel));
