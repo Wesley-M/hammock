@@ -59,3 +59,26 @@ func TestFullScreenOnAndOff(t *testing.T) {
 		t.Fatalf("full screen should be off, still %q", id)
 	}
 }
+
+// The quick way out pauses and says so; pressing again brings it back, still paused.
+func TestQuickWayOut(t *testing.T) {
+	site := fakeSite(t)
+	p := chromePlayer(t, Service{ID: "fake", Name: "Fakeflix", Home: site.URL + "/home", Seek: "video",
+		Steps: []Step{{Op: "rail", Text: "continuar assistindo", Link: "/watch/", Nav: true, Timeout: 15}}})
+	p.Launch("fake")
+	waitPhase(t, p, "playing", 40*time.Second)
+	if err := p.Command(Cmd{Name: "hide", Arg: 1}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(700 * time.Millisecond)
+	if st := p.State(); !st.Hidden || st.Video == nil || !st.Video.Paused {
+		t.Fatalf("hiding should pause and be reported, got hidden=%v video=%+v", st.Hidden, st.Video)
+	}
+	if err := p.Command(Cmd{Name: "hide", Arg: 0}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(700 * time.Millisecond)
+	if st := p.State(); st.Hidden || st.Video == nil || !st.Video.Paused {
+		t.Fatalf("coming back should stay paused, got hidden=%v video=%+v", st.Hidden, st.Video)
+	}
+}

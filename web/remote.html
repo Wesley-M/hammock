@@ -134,7 +134,10 @@
     <button class="key" data-cmd="next">Next episode</button>
   </section>
 
-  <button class="key hide" id="more"><span id="moreText">More</span><svg viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></svg></button>
+  <section class="keys last hide" id="lastRow">
+    <button class="key" id="more"><span id="moreText">More</span><svg viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></svg></button>
+    <button class="key" id="hideKey" aria-label="Hide it: pause, mute and minimize"><svg viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.600 6.200A9.500 9.500 0 0 1 12 6c5 0 8.500 4 9.500 6a13 13 0 0 1-2.700 3.500M6.500 7.600A12.500 12.500 0 0 0 2.500 12c1 2 4.500 6 9.500 6 1.400 0 2.700-.3 3.800-.8"/><path d="M9.900 9.900a3 3 0 0 0 4.200 4.200"/></svg><span id="hideText">Hide</span></button>
+  </section>
   <a class="fine hide" id="setupLink" href="/setup">Setup</a>
 </main>
 
@@ -145,6 +148,10 @@
     <div class="chips" id="chips">
       <button class="key on" data-min="0">Off</button><button class="key" data-min="15">15 m</button><button class="key" data-min="30">30 m</button>
       <button class="key" data-min="45">45 m</button><button class="key" data-min="60">1 h</button><button class="key" data-min="90">1.5 h</button>
+    </div>
+    <div class="hide" id="guardBox">
+      <h2>Pop-ups and redirects</h2>
+      <div class="keys two"><button class="key" id="guardOn">Block them</button><button class="key" id="guardOff">Allow them</button></div>
     </div>
     <h2>Arrow keys on the PC</h2>
     <div class="dpad">
@@ -274,7 +281,8 @@ function drawWho(names) {
   }
 }
 const acc = { zl: 0, zr: 0 };
-let keysPad = false, isFull = false, fullHold = 0;
+let isHidden = false, hideHold = 0;
+let keysPad = false, isFull = false, fullHold = 0, guardOn = false, guardHold = 0, noticeSeen = 0;
 function render() {
   let phase = st ? st.phase : 'idle';
   S = st && st.service ? byId(st.service) || { id: st.service, name: st.serviceName } : null;
@@ -316,7 +324,9 @@ function render() {
   $('track').querySelector('p').textContent = paired0 ? 'Slide to move the pointer on the big screen. Tap to click. Two fingers to scroll.' : 'To use the mouse, scan the code on the PC’s setup page with this phone once.';
   show($('webRow'), (live || err) && other);
   if (!((live || err) && other)) show($('typeBar'), false);
-  show($('more'), !idle && !who);
+  show($('lastRow'), !idle && !who);
+  if (st && Date.now() > hideHold) isHidden = !!st.hidden;
+  $('hideKey').classList.toggle('go', isHidden); $('hideText').textContent = isHidden ? 'Show' : 'Hide';
   show($('webPrivate'), paired && !!st);
   $('webPrivate').textContent = st && st.private ? 'Opens in a private window. Nothing is kept when you close it.' : 'Opens in the normal Chrome window. The PC’s setup page can make it private.';
 
@@ -369,6 +379,10 @@ function render() {
   if (!v) clock = null;
   if (st && Date.now() > volHold) { vol = st.volume == null ? -1 : st.volume; muted = !!st.muted; }
   $('muteText').textContent = muted ? 'Unmute' : 'Mute';
+  show($('guardBox'), !!S && S.id === 'web' && live);
+  if (st && Date.now() > guardHold) guardOn = !!st.guard;
+  $('guardOn').classList.toggle('on', guardOn); $('guardOff').classList.toggle('on', !guardOn);
+  if (st && st.noticeAt && st.noticeAt !== noticeSeen) { noticeSeen = st.noticeAt; toast(st.notice, 2600); }
   if (st && Date.now() > fullHold) isFull = !!st.full;
   show($('fullIn'), !isFull); show($('fullOut'), isFull); $('fullKey').setAttribute('aria-label', isFull ? 'Leave full screen' : 'Full screen');
 
@@ -737,6 +751,9 @@ document.querySelectorAll('[data-cmd]').forEach((b) => {
 });
 document.querySelectorAll('[data-key]').forEach((b) => b.onclick = () => cmd('key', 0, b.dataset.key));
 $('fullKey').addEventListener('pointerdown', (e) => { e.preventDefault(); isFull = !isFull; fullHold = Date.now() + 2500; render(); toast(isFull ? 'Full screen' : 'Left full screen', 1200); cmd('full', isFull ? 1 : 0).then((ok) => { if (!ok) { isFull = !isFull; fullHold = 0; render(); } }); });
+$('hideKey').addEventListener('pointerdown', (e) => { e.preventDefault(); buzz(30); isHidden = !isHidden; hideHold = Date.now() + 2500; if (isHidden && clock) { clock = { t: nowT(), at: Date.now(), paused: true, d: clock.d }; optimistic = Date.now() + 1500; show($('icoPlay'), true); show($('icoPause'), false); } render(); toast(isHidden ? 'Hidden: paused, muted, out of sight' : 'Back on screen', 1600); cmd('hide', isHidden ? 1 : 0); });
+const setGuard = (on) => { buzz(); guardOn = on; guardHold = Date.now() + 2500; render(); cmd('guard', on ? 1 : 0); toast(on ? 'Blocking pop-ups and redirects' : 'Pop-ups and redirects allowed', 1600); };
+$('guardOn').onclick = () => setGuard(true); $('guardOff').onclick = () => setGuard(false);
 $('scrub').oninput = () => { dragging = true; const sc = $('scrub'); $('cur').textContent = fmt(sc.value); sc.style.setProperty('--p', (sc.value / sc.max * 100) + '%'); };
 $('scrub').onchange = () => { const t = +$('scrub').value; dragging = false; jump(t); cmd('seekTo', t); };
 

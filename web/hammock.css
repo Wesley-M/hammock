@@ -332,3 +332,9 @@ html, body { max-width: 100%; overflow-x: hidden; }
 /* who's watching */
 .row.who { min-height: 72px; gap: 16px; }
 .row.who i { flex: none; width: 46px; height: 46px; border-radius: 14px; background: var(--key-on); display: grid; place-items: center; font-style: normal; font-weight: 600; font-size: 19px; color: var(--text); }
+
+/* last row: More, and the quick way out */
+.keys.last { grid-template-columns: minmax(0, 1fr) auto; }
+#hideKey { padding: 0 20px; gap: 8px; }
+#hideKey svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--soft); }
+#hideKey.go svg { color: var(--black); }

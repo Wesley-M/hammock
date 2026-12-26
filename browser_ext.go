@@ -83,6 +83,8 @@ type extCmd struct {
 	Fullscreen bool   `json:"fullscreen,omitempty"`
 	Tab        int    `json:"tab,omitempty"`
 	Private    bool   `json:"private,omitempty"`
+	Guard      bool   `json:"guard,omitempty"`
+	Strict     bool   `json:"strict,omitempty"`
 }
 
 type extReply struct {
@@ -92,7 +94,7 @@ type extReply struct {
 }
 
 type extEvent struct {
-	Event   string          `json:"event"` // cdp | closed
+	Event   string          `json:"event"` // cdp | closed | notice
 	Method  string          `json:"method"`
 	Params  json.RawMessage `json:"params"`
 	Session string          `json:"session"`
@@ -276,9 +278,10 @@ func (h *ExtHub) push(w http.ResponseWriter, r *http.Request) {
 
 // extBrowser is a window in the everyday Chrome, reached through the hub.
 type extBrowser struct {
-	private bool // open in a private window (web pages, not services)
-	hub     *ExtHub
-	cfg     *Config
+	onNotice func(kind, host string) // a pop-up was closed or a redirect undone
+	private  bool                    // open in a private window (web pages, not services)
+	hub      *ExtHub
+	cfg      *Config
 
 	mu       sync.Mutex
 	open     bool
@@ -366,6 +369,10 @@ func (b *extBrowser) event(ev extEvent) {
 	switch {
 	case ev.Event == "closed":
 		b.open = false
+	case ev.Event == "notice":
+		if b.onNotice != nil {
+			go b.onNotice(ev.Method, ev.Session)
+		}
 	case ev.Method == "Target.attachedToTarget":
 		var p struct {
 			SessionID  string `json:"sessionId"`
@@ -581,6 +588,18 @@ func (b *extBrowser) Shot() ([]byte, float64, float64, error) {
 
 // Focus brings Hammock's window and tab to the front.
 func (b *extBrowser) Focus() { _, _ = b.hub.call(5*time.Second, extCmd{Op: "focus"}) }
+
+// Guard sets the pop-up and redirect protection for the controlled tab.
+func (b *extBrowser) Guard(on, strict bool) error {
+	_, err := b.hub.call(5*time.Second, extCmd{Op: "guard", Guard: on, Strict: on && strict})
+	return err
+}
+
+// Hide drops Hammock's window to the taskbar, or brings it back as it was.
+func (b *extBrowser) Hide(on bool) error {
+	_, err := b.hub.call(6*time.Second, extCmd{Op: "hide", Fullscreen: on})
+	return err
+}
 
 // WindowFull puts Hammock's Chrome window in full screen, or back.
 func (b *extBrowser) WindowFull(on bool) error {

@@ -48,6 +48,10 @@ type State struct {
 	Video       *VideoState `json:"video,omitempty"`
 	Full        bool        `json:"full"`               // the page is in full screen
 	Profiles    []string    `json:"profiles,omitempty"` // phase "who": the names to choose from
+	Hidden      bool        `json:"hidden"`             // the quick way out was pressed: paused, muted, minimized
+	Guard       bool        `json:"guard"`              // pop-ups and redirects are being blocked
+	Notice      string      `json:"notice,omitempty"`   // something just happened worth a line on the phone
+	NoticeAt    int64       `json:"noticeAt,omitempty"`
 }
 
 // Cmd is one button press on the remote.
@@ -95,7 +99,14 @@ type Player struct {
 	curX, curY   float64 // the pointer drawn on the page
 	curSet       bool
 	who          []string // names on a "Who's watching?" screen
-	full         bool     // the page is in full screen
+	hidden       bool     // the quick way out is on
+	hidMuted     bool     // ...and it was Hammock that muted the PC
+	guard        bool     // block pop-ups (and, once something plays, redirects)
+	guardStrict  bool
+	guardOff     bool // the user switched protection off for this page
+	notice       string
+	noticeAt     time.Time
+	full         bool // the page is in full screen
 	fullAt       time.Time
 
 	volMu    sync.Mutex
@@ -333,6 +344,11 @@ func (p *Player) takeOver(b *extBrowser, svc Service) {
 	}
 	p.mu.Unlock()
 	p.saveSession(&svc)
+	b.onNotice = p.note
+	p.mu.Lock()
+	p.guardOff, p.guard, p.guardStrict = false, false, false
+	p.mu.Unlock()
+	go p.applyGuard(b, false)
 	log.Printf("phase=%s took over %s", p.phase, svc.Name)
 }
 
@@ -400,6 +416,44 @@ func (p *Player) resume() {
 	if p.live() == nil {
 		p.takeOver(b, svc)
 	}
+}
+
+func vfNow(p *Player) frame {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.videoFrame
+}
+
+// applyGuard tells the extension how protective to be. Web pages and tabs
+// that were taken over are guarded; the big services are left alone.
+func (p *Player) applyGuard(b Browser, strict bool) {
+	g, ok := b.(interface{ Guard(on, strict bool) error })
+	if !ok {
+		return
+	}
+	p.mu.Lock()
+	on := p.svc.ID == "web" && !p.guardOff
+	p.mu.Unlock()
+	if err := g.Guard(on, strict); err != nil {
+		return
+	}
+	p.mu.Lock()
+	p.guard, p.guardStrict = on, on && strict
+	p.mu.Unlock()
+}
+
+func (p *Player) note(kind, host string) {
+	msg := "Closed a pop-up"
+	if kind == "redirect" {
+		msg = "Stopped the page from being sent elsewhere"
+	}
+	if host != "" {
+		msg += " (" + host + ")"
+	}
+	log.Print(msg)
+	p.mu.Lock()
+	p.notice, p.noticeAt = msg, time.Now()
+	p.mu.Unlock()
 }
 
 // setFull puts the player in full screen, or takes it out. Chrome only lets
@@ -530,6 +584,13 @@ func (p *Player) doLaunch(ctx context.Context, svc Service) error {
 		return nil
 	}
 	if svc.ID == "web" {
+		if eb, ok := b.(*extBrowser); ok {
+			eb.onNotice = p.note
+		}
+		p.mu.Lock()
+		p.guardOff, p.guard, p.guardStrict = false, false, false
+		p.mu.Unlock()
+		p.applyGuard(b, false)
 		p.setPhase("ready", "")
 		return nil
 	}
@@ -935,6 +996,52 @@ func (p *Player) Command(c Cmd) error {
 			return b.Scroll(x, y, c.Arg)
 		}
 		return b.Move(x, y)
+	case "hide":
+		// The quick way out: pause, mute the PC, and drop the window out of
+		// sight. Pressing it again brings everything back, still paused.
+		on := c.Arg != 0
+		win, hasWin := b.(interface{ Hide(on bool) error })
+		if on {
+			video("pause", 0)
+			p.mu.Lock()
+			p.userPaused = true
+			p.mu.Unlock()
+			if level, muted, ok := p.systemVolume(true); ok {
+				if !muted {
+					p.setSystemVolume(level, true)
+				}
+				p.mu.Lock()
+				p.hidMuted = !muted
+				p.mu.Unlock()
+			} else {
+				_ = b.Eval(vfNow(p), `(() => { const v = __h.video(); if (v) v.muted = true; return true; })()`, nil)
+			}
+		}
+		if hasWin {
+			if err := win.Hide(on); err != nil {
+				return err
+			}
+		}
+		p.mu.Lock()
+		p.hidden = on
+		unmute := !on && p.hidMuted
+		if !on {
+			p.hidMuted = false
+		}
+		p.mu.Unlock()
+		if unmute {
+			if level, _, ok := p.systemVolume(true); ok {
+				p.setSystemVolume(level, false)
+			}
+		}
+		return nil
+	case "guard":
+		p.mu.Lock()
+		p.guardOff = c.Arg == 0
+		strict := p.cached != nil && p.cached.Has
+		p.mu.Unlock()
+		p.applyGuard(b, strict)
+		return nil
 	case "full":
 		if !p.setFull(b, c.Arg != 0) {
 			return errors.New("This page wouldn't go full screen")
@@ -1109,7 +1216,16 @@ func (p *Player) State() State {
 	}
 	p.mu.Lock()
 	s.Full = p.full
+	needStrict := p.guard && !p.guardStrict && cached.Has && !cached.Paused && cached.T > 3
+	s.Guard = p.guard
+	s.Hidden = p.hidden
+	if time.Since(p.noticeAt) < 8*time.Second {
+		s.Notice, s.NoticeAt = p.notice, p.noticeAt.UnixMilli()
+	}
 	p.mu.Unlock()
+	if needStrict {
+		go p.applyGuard(b, true) // something is playing: nothing should take the page away now
+	}
 	if cached.Has {
 		s.Video = cached
 		if s.Volume < 0 {
